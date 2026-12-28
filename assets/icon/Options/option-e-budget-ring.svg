@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#000000"/>
+  <g fill="none" stroke-width="104">
+    <circle cx="512" cy="512" r="350" stroke="#7C5CFF" stroke-dasharray="520 1679" transform="rotate(-90 512 512)"/>
+    <circle cx="512" cy="512" r="350" stroke="#4ADE80" stroke-dasharray="520 1679" transform="rotate(0 512 512)"/>
+    <circle cx="512" cy="512" r="350" stroke="#FF5A5F" stroke-dasharray="520 1679" transform="rotate(90 512 512)"/>
+    <circle cx="512" cy="512" r="350" stroke="#5AC8FA" stroke-dasharray="520 1679" transform="rotate(180 512 512)"/>
+  </g>
+  <circle cx="512" cy="512" r="250" fill="#000000"/>
+  <polygon fill="#FFFFFF" transform="translate(512 512) scale(0.78) translate(-512 -512)"
+    points="300,330 380,330 512,480 644,330 724,330 724,700 644,700 644,470 512,620 380,470 380,700 300,700"/>
+</svg>

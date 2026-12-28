@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="bulb">
+      <circle cx="512" cy="610" r="220"/>
+    </clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="#000000"/>
+
+  <!-- coin dropping in, sits behind the rim -->
+  <circle cx="512" cy="330" r="76" fill="#F5A524"/>
+  <circle cx="512" cy="330" r="54" fill="none" stroke="#FFD166" stroke-width="8" stroke-opacity="0.8"/>
+
+  <!-- pot bulb in teal -->
+  <circle cx="512" cy="610" r="220" fill="#14B8A6"/>
+
+  <!-- gold band and black separators, clipped to the bulb -->
+  <g clip-path="url(#bulb)">
+    <path d="M250 520 C380 600 600 500 800 610" fill="none" stroke="#000000" stroke-width="22"/>
+    <path d="M250 610 C380 690 600 590 800 700" fill="none" stroke="#000000" stroke-width="22"/>
+    <path d="M250 560 C380 640 600 540 800 650" fill="none" stroke="#F5A524" stroke-width="58"/>
+  </g>
+
+  <!-- neck and rim -->
+  <path d="M384 420 C384 480 318 520 318 600 L706 600 C706 520 640 480 640 420 Z" fill="#14B8A6"/>
+  <ellipse cx="512" cy="420" rx="168" ry="42" fill="#14B8A6"/>
+  <ellipse cx="512" cy="420" rx="128" ry="26" fill="#000000"/>
+</svg>
