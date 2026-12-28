@@ -1,0 +1,56 @@
+# OS & Editor
+.DS_Store
+*.swp
+*.log
+.idea/
+*.iml
+
+# Node / Expo / TypeScript
+node_modules/
+.expo/
+.expo-shared/
+dist/
+web-build/
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+.metro-health-check*
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+*.apk
+*.aab
+
+# iOS / Xcode
+ios/Pods/
+ios/build/
+ios/DerivedData/
+ios/*.xcworkspace/xcuserdata/
+
+# Signing & Secrets (never commit)
+android/app/*.keystore
+android/app/*.jks
+*.keystore
+*.jks
+key.properties
+.env
+.env.*.local
+
+# Local reference, agent tooling & devlog
+reference/
+/reference/
+design/references/
+design/versions/
+.claude/
+.agent/
+.agents/
+DEVLOG.md

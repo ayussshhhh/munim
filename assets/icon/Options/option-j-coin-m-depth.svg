@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="coin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B7A6FF"/>
+      <stop offset="1" stop-color="#5A3FD0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#000000"/>
+  <circle cx="512" cy="512" r="340" fill="url(#coin)"/>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="10"/>
+  <polygon fill="#2A1B6B"
+    points="310,344 390,344 522,494 654,344 734,344 734,714 654,714 654,484 522,634 390,484 390,714 310,714"/>
+  <polygon fill="#FFFFFF"
+    points="300,330 380,330 512,480 644,330 724,330 724,700 644,700 644,470 512,620 380,470 380,700 300,700"/>
+</svg>

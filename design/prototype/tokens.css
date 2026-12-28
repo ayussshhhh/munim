@@ -1,0 +1,62 @@
+/*
+ * Munim design tokens. Source of truth for the prototype in index.html.
+ * Keep the names identical when these become a TypeScript theme module in the app.
+ * Theme is set on <html data-theme="dark|light|black">. Dark is the default.
+ */
+
+:root {
+  /* Surfaces (dark) */
+  --canvas: #15171A; --surface: #202227; --surface-raised: #24262C; --chip: #2B2E34;
+  --divider: #202326; --border: #2B2E34;
+  /* Text (dark) */
+  --text: #F4F4F5; --text-2: #8A8D94; --text-3: #5C5F66;
+  /* Accent and status */
+  --accent: #DDF769; --accent-on: #15171A; --accent-tint: #33372E;
+  --negative: #FF6B5E; --warning: #E8B04B;
+  /* Glass (floating surfaces only) */
+  --glass: rgba(36, 38, 44, .62); --glass-rim: rgba(255, 255, 255, .14); --scrim: rgba(0, 0, 0, .5);
+  /* Chrome outside the device frame */
+  --stage: #D9DBDF; --bezel: #0B0C0E;
+
+  /* Type scale: size / line height, use these steps only */
+  --fs-micro: 11px;   --lh-micro: 16px;
+  --fs-caption: 13px; --lh-caption: 18px;
+  --fs-label: 14px;   --lh-label: 20px;
+  --fs-body: 15px;    --lh-body: 22px;
+  --fs-row: 16px;     --lh-row: 22px;
+  --fs-title: 20px;   --lh-title: 26px;
+  --fs-heading: 24px; --lh-heading: 30px;
+  --fs-figure: 32px;  --lh-figure: 38px;
+  --fs-display: 48px; --lh-display: 52px;
+
+  /* Radius */
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-sheet: 32px; --r-pill: 999px;
+
+  /* Spacing: 8-point grid (4 only for icon gaps) */
+  --s-half: 4px; --s1: 8px; --s2: 16px; --s3: 24px; --s4: 32px; --s5: 40px; --s6: 48px;
+
+  /* Layout */
+  --bar-h: 56px; --touch: 48px;
+
+  /* Motion */
+  --dur-fig: 100ms; --dur-tab: 220ms; --dur-lens: 300ms;
+
+  /* Fonts */
+  --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html[data-theme="light"] {
+  --canvas: #F5F5F2; --surface: #FFFFFF; --surface-raised: #F0F0EC; --chip: #E8E8E3;
+  --divider: #E6E5DF; --border: #DAD9D2; --text: #15171A; --text-2: #67675F; --text-3: #A3A29A;
+  --accent: #3E5A00; --accent-on: #FFFFFF; --accent-tint: #E9F5C4;
+  --negative: #C2412D; --warning: #A8741A;
+  --glass: rgba(255, 255, 255, .7); --glass-rim: rgba(0, 0, 0, .08); --scrim: rgba(0, 0, 0, .3);
+  --stage: #E4E4DF;
+}
+
+/* Black (AMOLED): pure black canvas, otherwise identical to dark */
+html[data-theme="black"] {
+  --canvas: #000000; --surface: #0E0F12; --surface-raised: #16181C; --chip: #1E2024;
+  --divider: #15171A; --border: #1E2024;
+}
