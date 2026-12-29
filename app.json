@@ -2,7 +2,7 @@
   "expo": {
     "name": "Munim",
     "slug": "munim",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon/Master/option-d-coin-character.png",
     "userInterfaceStyle": "dark",
@@ -15,6 +15,10 @@
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/icon/Master/option-d-coin-character.png"
       }
-    }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "@react-native-community/datetimepicker"
+    ]
   }
 }

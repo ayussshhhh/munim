@@ -66,3 +66,4 @@ Never exhaust the 5-hour token limit mid-task — always reserve buffer for smal
 - Never print or commit secrets, API keys, or credentials. Keep any config or credential files git-ignored.
 - Follow the accounting invariants and split rules defined in [docs/PRD.md](docs/PRD.md) whenever editing transaction or friend-split logic.
 - Keep business logic (accounting, splits, budgets, balances) free of UI imports, so it can be tested on its own.
+- Keep at most **5 latest APK builds total** in `apk-builds/` — whenever creating a new build would exceed 5 APKs in `apk-builds/`, delete the oldest build(s) to save disk space.

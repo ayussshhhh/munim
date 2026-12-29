@@ -30,5 +30,37 @@ async function open(): Promise<SQLite.SQLiteDatabase> {
       await db.execAsync(`PRAGMA user_version = ${i + 1}`);
     });
   }
+  await seedCategories(db);
   return db;
+}
+
+// Default categories are inserted once, on a fresh database.
+const DEFAULT_CATEGORIES: [string, string, 'expense' | 'income'][] = [
+  ['Groceries', 'shopping-cart', 'expense'],
+  ['Dining', 'coffee', 'expense'],
+  ['Transport', 'navigation', 'expense'],
+  ['Bills', 'file-text', 'expense'],
+  ['Shopping', 'shopping-bag', 'expense'],
+  ['Subscriptions', 'repeat', 'expense'],
+  ['Health', 'heart', 'expense'],
+  ['Other', 'more-horizontal', 'expense'],
+  ['Salary', 'briefcase', 'income'],
+  ['Other income', 'plus-circle', 'income'],
+];
+
+async function seedCategories(db: SQLite.SQLiteDatabase): Promise<void> {
+  const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM categories');
+  if ((row?.n ?? 0) > 0) return;
+  await db.withTransactionAsync(async () => {
+    for (let i = 0; i < DEFAULT_CATEGORIES.length; i++) {
+      const [name, icon, kind] = DEFAULT_CATEGORIES[i];
+      await db.runAsync(
+        'INSERT INTO categories (id, name, kind, icon) VALUES (?, ?, ?, ?)',
+        `cat_default_${i}`,
+        name,
+        kind,
+        icon,
+      );
+    }
+  });
 }

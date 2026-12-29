@@ -1,44 +1,103 @@
-// Design tokens from docs/design/DESIGN-DIRECTION.md. Keep values in sync with that file.
-export const colors = {
-  canvas: '#000000',
-  surface: '#111113',
-  control: '#1C1C1E',
-  selected: '#2C2C2E',
-  hairline: '#26262A',
-  handle: '#3A3A3C',
-  lightSurface: '#FFFFFF',
-  lightMuted: '#F2F2F4',
-  lightText: '#6B6B70',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#8E8E93',
-  textOnLight: '#000000',
-  accentAi: '#7C5CFF',
-  glow: '#3B2A8A',
-  moneyIn: '#4ADE80',
-  moneyOut: '#FF5A5F',
-} as const;
+import type { TextStyle } from 'react-native';
 
-export const space = {
-  screen: 20,
-  tap: 44,
-} as const;
+// Design tokens from design/prototype/tokens.css. Only this file holds raw values.
 
-export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP';
+export type ThemeName = 'light' | 'dark' | 'black';
 
-export const currencies: { code: CurrencyCode; symbol: string }[] = [
-  { code: 'INR', symbol: '₹' },
-  { code: 'USD', symbol: '$' },
-  { code: 'EUR', symbol: '€' },
-  { code: 'GBP', symbol: '£' },
-];
-
-export function currencySymbol(code: CurrencyCode): string {
-  return currencies.find((c) => c.code === code)?.symbol ?? code;
+export interface Palette {
+  canvas: string;
+  surface: string;
+  surfaceRaised: string;
+  chip: string;
+  divider: string;
+  border: string;
+  text: string;
+  text2: string;
+  text3: string;
+  accent: string;
+  accentOn: string;
+  accentTint: string;
+  negative: string;
+  warning: string;
+  glass: string;
+  glassRim: string;
+  scrim: string;
 }
 
-export function ordinal(day: number): string {
-  if (day % 10 === 1 && day !== 11) return `${day}st`;
-  if (day % 10 === 2 && day !== 12) return `${day}nd`;
-  if (day % 10 === 3 && day !== 13) return `${day}rd`;
-  return `${day}th`;
-}
+const DARK: Palette = {
+  canvas: '#15171A',
+  surface: '#202227',
+  surfaceRaised: '#24262C',
+  chip: '#2B2E34',
+  divider: '#202326',
+  border: '#2B2E34',
+  text: '#F4F4F5',
+  text2: '#8A8D94',
+  text3: '#5C5F66',
+  accent: '#DDF769',
+  accentOn: '#15171A',
+  accentTint: '#33372E',
+  negative: '#FF6B5E',
+  warning: '#E8B04B',
+  // Nav bar tint: mostly opaque so the bar reads as one surface over the blurred content.
+  glass: 'rgba(40, 43, 50, 0.82)',
+  glassRim: 'rgba(255, 255, 255, 0.12)',
+  scrim: 'rgba(0, 0, 0, 0.5)',
+};
+
+export const PALETTES: Record<ThemeName, Palette> = {
+  dark: DARK,
+  black: {
+    ...DARK,
+    canvas: '#000000',
+    surface: '#0E0F12',
+    surfaceRaised: '#16181C',
+    chip: '#1E2024',
+    divider: '#15171A',
+    border: '#1E2024',
+    glass: 'rgba(14, 15, 18, 0.86)',
+    glassRim: 'rgba(255, 255, 255, 0.10)',
+  },
+  light: {
+    canvas: '#F5F5F2',
+    surface: '#FFFFFF',
+    surfaceRaised: '#F0F0EC',
+    chip: '#E8E8E3',
+    divider: '#E6E5DF',
+    border: '#DAD9D2',
+    text: '#15171A',
+    text2: '#67675F',
+    text3: '#A3A29A',
+    accent: '#3E5A00',
+    accentOn: '#FFFFFF',
+    accentTint: '#E9F5C4',
+    negative: '#C2412D',
+    warning: '#A8741A',
+    glass: 'rgba(255, 255, 255, 0.84)',
+    glassRim: 'rgba(0, 0, 0, 0.10)',
+    scrim: 'rgba(0, 0, 0, 0.45)',
+  },
+};
+
+export const space = { half: 4, s1: 8, s2: 16, s3: 24, s4: 32, s5: 40, s6: 48, screen: 24 } as const;
+export const radius = { sm: 8, md: 12, lg: 16, xl: 24, sheet: 32, nav: 34, pill: 999 } as const;
+export const touch = 48;
+
+export const type = {
+  micro: { fontSize: 11, lineHeight: 16 },
+  caption: { fontSize: 13, lineHeight: 18 },
+  label: { fontSize: 14, lineHeight: 20 },
+  body: { fontSize: 15, lineHeight: 22 },
+  row: { fontSize: 16, lineHeight: 22, fontWeight: '500' },
+  title: { fontSize: 20, lineHeight: 26, fontWeight: '600' },
+  screenTitle: { fontSize: 28, lineHeight: 36, fontWeight: '600' },
+  heading: { fontSize: 24, lineHeight: 30, fontWeight: '600' },
+  figure: { fontSize: 32, lineHeight: 38, fontWeight: '500' },
+  display: { fontSize: 48, lineHeight: 52, fontWeight: '500' },
+} satisfies Record<string, TextStyle>;
+
+// Avenir (bundled in assets/fonts). Two weights only: Roman for body, Black for headings and emphasis.
+export const font = { regular: 'AvenirLTStd-Roman', bold: 'AvenirLTStd-Black' } as const;
+
+// Amounts use the same family as the rest of the UI.
+export const mono = font.regular;

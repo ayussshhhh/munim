@@ -12,11 +12,11 @@ A calm, local-first personal finance application built with React Native and Exp
   <img src="https://img.shields.io/badge/Platform-Android%20(iOS%20%26%20Web%20planned)-163C36?style=for-the-badge" alt="Platform Android" />
   <img src="https://img.shields.io/badge/Stack-React%20Native%20%26%20Expo-5B3FD9?style=for-the-badge" alt="React Native and Expo" />
   <img src="https://img.shields.io/badge/Privacy-Offline%20First-202020?style=for-the-badge" alt="Offline First" />
-  <img src="https://img.shields.io/badge/Version-v0.1.0-343434?style=for-the-badge" alt="Version 0.1.0" />
+  <img src="https://img.shields.io/badge/Version-v0.1.1-343434?style=for-the-badge" alt="Version 0.1.1" />
 </p>
 
 <p>
-  <a href="https://github.com/ayussshhhh/munim/releases/latest"><strong>Download Android App (v0.1.0)</strong></a>
+  <a href="https://github.com/ayussshhhh/munim/releases/latest"><strong>Download Android App (v0.1.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/PRD.md"><strong>Product Spec</strong></a>
   &nbsp;·&nbsp;
