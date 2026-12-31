@@ -31,21 +31,27 @@ export const SAMPLE_HOLDINGS: SampleHolding[] = [
   { ticker: 'HELI', name: 'Heli Freight', sector: 'Industrials', assetType: 'ETF', cap: 'Small', valueMinor: 760_000, dayChangePct: -0.4 },
 ];
 
-export function sampleTotal(holdings: SampleHolding[]): number {
+// The shape the helpers below need. Sample holdings and uploaded holdings both fit it.
+export interface ValuedHolding {
+  valueMinor: number;
+  dayChangePct: number | null;
+}
+
+export function sampleTotal(holdings: ValuedHolding[]): number {
   return holdings.reduce((s, h) => s + h.valueMinor, 0);
 }
 
-// Value-weighted change for the whole portfolio, in percent.
-export function sampleDayChange(holdings: SampleHolding[]): number {
+// Value-weighted change for the whole portfolio, in percent. A missing day change counts as 0.
+export function sampleDayChange(holdings: ValuedHolding[]): number {
   const total = sampleTotal(holdings);
   if (total === 0) return 0;
-  return holdings.reduce((s, h) => s + (h.valueMinor / total) * h.dayChangePct, 0);
+  return holdings.reduce((s, h) => s + (h.valueMinor / total) * (h.dayChangePct ?? 0), 0);
 }
 
 // Share of the portfolio value for each group, largest first.
-export function shareBy<K extends string>(
-  holdings: SampleHolding[],
-  key: (h: SampleHolding) => K,
+export function shareBy<T extends ValuedHolding, K extends string>(
+  holdings: T[],
+  key: (h: T) => K,
 ): { key: K; minor: number; pct: number }[] {
   const total = sampleTotal(holdings);
   const map = new Map<K, number>();

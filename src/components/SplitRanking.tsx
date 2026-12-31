@@ -4,7 +4,7 @@ import { Text } from './Text';
 import { Amount, Caption, SectionLabel } from './ui';
 import type { CurrencyCode, Friend } from '../domain/types';
 import { useColors } from '../theme/useColors';
-import { radius, space, type } from '../theme/tokens';
+import { radius, space, touch, type } from '../theme/tokens';
 
 const TOP = 5; // rows shown per group; the rest are counted
 
@@ -112,9 +112,9 @@ const styles = StyleSheet.create({
     marginBottom: 0,
   },
   row: {
-    minHeight: 44,
+    minHeight: touch,
     justifyContent: 'center',
-    gap: space.half,
+    gap: space.s1,
   },
   rowHead: {
     flexDirection: 'row',

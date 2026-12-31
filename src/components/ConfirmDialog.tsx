@@ -14,6 +14,8 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive = false,
+  altLabel,
+  onAlt,
   onConfirm,
   onCancel,
 }: {
@@ -23,6 +25,8 @@ export function ConfirmDialog({
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  altLabel?: string;
+  onAlt?: () => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -44,6 +48,16 @@ export function ConfirmDialog({
           >
             <Text style={[type.label, { color: c.text, fontWeight: '600' }]}>{cancelLabel}</Text>
           </PressFeedback>
+          {altLabel && onAlt ? (
+            <PressFeedback
+              accessibilityRole="button"
+              accessibilityLabel={altLabel}
+              onPress={onAlt}
+              style={[styles.btn, { borderWidth: 1, borderColor: c.border }]}
+            >
+              <Text style={[type.label, { color: c.text, fontWeight: '600' }]}>{altLabel}</Text>
+            </PressFeedback>
+          ) : null}
           <PressFeedback
             accessibilityRole="button"
             accessibilityLabel={confirmLabel}
@@ -77,6 +91,8 @@ type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  altLabel?: string;
+  onAlt?: () => void;
   onConfirm: () => void;
 };
 
@@ -91,6 +107,16 @@ export function useConfirm(): { ask: (o: ConfirmOptions) => void; dialog: ReactE
       confirmLabel={opts?.confirmLabel}
       cancelLabel={opts?.cancelLabel}
       destructive={opts?.destructive}
+      altLabel={opts?.altLabel}
+      onAlt={
+        opts?.onAlt
+          ? () => {
+              const run = opts.onAlt;
+              setOpts(null);
+              run?.();
+            }
+          : undefined
+      }
       onCancel={() => setOpts(null)}
       onConfirm={() => {
         const run = opts?.onConfirm;

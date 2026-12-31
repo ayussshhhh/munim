@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useConfirm } from '../components/ConfirmDialog';
-import { Button, Caption, Field, Overlay } from '../components/ui';
-import { createAccount, deleteAccount, updateAccount } from '../data/repository';
+import { Button, Caption, Chip, Field, Overlay } from '../components/ui';
+import { createAccount, deleteAccount, setAccountFlags, updateAccount } from '../data/repository';
 import { accountBalances } from '../domain/ledger';
 import { deleteAccountImpact } from '../domain/impact';
 import { formatMoney, fromMinor, parseAmount, toMinor } from '../domain/money';
@@ -21,6 +21,8 @@ export function AddAccountScreen({ onClose, editId }: { onClose: () => void; edi
     : 0;
   const [name, setName] = useState(existing?.name ?? '');
   const [opening, setOpening] = useState(existing ? String(fromMinor(balanceNow, currency)) : '');
+  const [archived, setArchived] = useState(existing?.archived ?? false);
+  const [excluded, setExcluded] = useState(existing?.excludeFromTotal ?? false);
   const [error, setError] = useState<string | null>(null);
   const { ask, dialog } = useConfirm();
 
@@ -47,6 +49,9 @@ export function AddAccountScreen({ onClose, editId }: { onClose: () => void; edi
   const doUpdate = async (minor: number) => {
     if (!existing) return;
     await updateAccount(existing.id, { name, openingMinor: minor });
+    if (archived !== existing.archived || excluded !== existing.excludeFromTotal) {
+      await setAccountFlags(existing.id, { archived, excludeFromTotal: excluded });
+    }
     await refresh();
     onClose();
   };
@@ -74,7 +79,7 @@ export function AddAccountScreen({ onClose, editId }: { onClose: () => void; edi
 
   const remove = () => {
     if (!existing) return;
-    const impact = deleteAccountImpact(snap.accounts, snap.transactions, snap.repayments, existing.id);
+    const impact = deleteAccountImpact(snap.accounts, snap.transactions, snap.repayments, snap.friendPayments, existing.id);
     const lines = [
       impact.payments > 0
         ? `${impact.payments} payment${impact.payments === 1 ? '' : 's'} that use this account will be removed, along with their splits and repayments.`
@@ -130,6 +135,19 @@ export function AddAccountScreen({ onClose, editId }: { onClose: () => void; edi
             ? 'Changing this moves net worth by the same amount and asks you to confirm first.'
             : 'Leave it blank to start at zero. Use a minus sign for a card you already owe on.'}
         </Caption>
+        {existing ? (
+          <View style={{ gap: space.s1 }}>
+            <View style={{ flexDirection: 'row', gap: space.s1, flexWrap: 'wrap' }}>
+              <Chip label="Leave out of net worth" selected={excluded} onPress={() => setExcluded((v) => !v)} />
+              {existing.isPrimary ? null : <Chip label="Archived" selected={archived} onPress={() => setArchived((v) => !v)} />}
+            </View>
+            <Caption>
+              {existing.isPrimary
+                ? 'The primary account cannot be archived.'
+                : 'Archived accounts are hidden from pickers. Their balance and payments are kept.'}
+            </Caption>
+          </View>
+        ) : null}
         {error ? <Caption tone="neg">{error}</Caption> : null}
       </ScrollView>
     </Overlay>

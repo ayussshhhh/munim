@@ -3,15 +3,21 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Text } from '../components/Text';
 import { Amount, Caption, Dropdown, EmptyState, IconBox, Overlay, SectionLabel, type IconName } from '../components/ui';
-import { LineChart, PieChart, type Slice } from '../components/Charts';
+import { ColumnChart, Heatmap, LineChart, PieChart, type Slice } from '../components/Charts';
 import { monthEndIso, monthStartBefore, todayIso } from '../domain/dates';
+import { categoryMonthlyTrend, dailyTotals } from '../domain/analysis';
 import { periodTotals } from '../domain/ledger';
+import { groupSlices } from '../domain/pieLabels';
+import { formatMoney } from '../domain/money';
 import { useStore } from '../state/store';
 import { useColors } from '../theme/useColors';
 import { radius, space, type } from '../theme/tokens';
 
 const MONTHS = 6;
 const TOP_IN_FLOW = 5; // categories listed under the income vs spending chart
+const LINE_BOX_H = 228; // readout row + LineChart 180 + x labels
+const PIE2_BOX_H = 262; // 200 pie + two legend rows
+const PIE_BOX_H = 344; // 200 donut + six legend rows
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 type Data = 'flow' | 'category' | 'account';
@@ -53,7 +59,7 @@ function changePct(cur: number, prev: number): number | null {
 }
 
 // Monthly analysis. A headline for the chosen month, a chart, a ranked breakdown and the recent months.
-export function AnalysisScreen({ onClose }: { onClose: () => void }) {
+export function AnalysisScreen({ onClose, onOpenTx }: { onClose: () => void; onOpenTx?: (id: string) => void }) {
   const c = useColors();
   const { snap, settings } = useStore();
   const today = todayIso();
@@ -61,6 +67,7 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
   const [chart, setChart] = useState<Chart>('line');
   const [selected, setSelected] = useState(0); // 0 = this month, 1 = last month, ...
   const [slice, setSlice] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(null);
 
   const palette = useMemo(() => [c.accent, c.warning, c.negative, c.text2, c.text3], [c]);
 
@@ -146,6 +153,16 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
     return { category: rank(cat), account: rank(acc), count };
   }, [snap, shown, prev]);
 
+  // Daily spending for the shown month, for the heatmap.
+  const heat = useMemo(() => dailyTotals(snap.transactions, shown.from, shown.to), [snap.transactions, shown]);
+
+  // Drill-down: tapping a category slice or row shows that category over the last months.
+  const drillRow = data === 'category' && slice ? spendBy.category.find((r) => r.label === slice && slice !== 'Other') : undefined;
+  const drillTrend = useMemo(
+    () => (drillRow ? categoryMonthlyTrend(snap.transactions, drillRow.id || null, months.map((m) => m.from)) : []),
+    [drillRow, snap.transactions, months],
+  );
+
   const rows = data === 'account' ? spendBy.account : spendBy.category;
   const rowsTotal = rows.reduce((s, r) => s + r.minor, 0);
   const listed = data === 'flow' ? rows.slice(0, TOP_IN_FLOW) : rows;
@@ -153,11 +170,26 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
   const usePie = data !== 'flow';
 
   // Pie: top five, the rest grouped as Other, so the slices stay readable.
-  const pieSlices: Slice[] = useMemo(() => {
-    const top = rows.slice(0, 5).map((r, i) => ({ label: r.label, value: r.minor, color: palette[i % palette.length] }));
-    const rest = rows.slice(5).reduce((s, r) => s + r.minor, 0);
-    return rest > 0 ? [...top, { label: 'Other', value: rest, color: c.chip }] : top;
-  }, [rows, palette, c.chip]);
+  const groups = useMemo(() => groupSlices(rows), [rows]);
+  const pieSlices: Slice[] = useMemo(
+    () =>
+      groups.map((g, i) => ({
+        label: g.label,
+        value: g.amount,
+        color: g.other ? c.text3 : palette[i % palette.length],
+        icon: g.other ? ('more-horizontal' as IconName) : (g.icon as IconName | undefined),
+      })),
+    [groups, palette, c.text3],
+  );
+  // Row id to its pie slice (a category folded into Other maps to Other).
+  const sliceOfRow = useMemo(() => {
+    const m = new Map<string, number>();
+    groups.forEach((g, i) => g.ids.forEach((id) => m.set(id, i)));
+    return m;
+  }, [groups]);
+
+  // The chart box keeps one height per view (chart plus its legend), so the page never jumps between months.
+  const chartHeight = data === 'flow' ? (chart === 'line' ? LINE_BOX_H : PIE2_BOX_H) : PIE_BOX_H;
 
   const net = shown.incomeMinor - shown.spendingMinor;
   const days = isCurrent ? dayOf(today) : dayOf(shown.to);
@@ -236,7 +268,7 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
             {isCurrent ? 'Spent this month' : `Spent in ${monthTitle(shown.from, today)}`}
             {spendBy.count > 0 ? ` · ${spendBy.count} ${spendBy.count === 1 ? 'expense' : 'expenses'}` : ''}
           </Caption>
-          <Amount minor={shown.spendingMinor} currency={settings.currency} size="display" />
+          <Amount minor={shown.spendingMinor} currency={settings.currency} size="display" numberOfLines={1} />
           {comparison}
           <View style={[styles.stats, { borderTopColor: c.divider }]}>
             <View style={styles.stat}>
@@ -257,11 +289,12 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
         {/* Chart. Income vs spending shows a line or a pie, switched by the button top right. Categories and accounts show a pie. */}
         <View>
         <SectionLabel>{DATA_OPTIONS.find((o) => o.value === data)?.label ?? ''}</SectionLabel>
-        <View style={styles.chartBox}>
+        <View style={[styles.chartBox, { height: chartHeight }]}>
           {data === 'flow' ? (
             <>
               {chart === 'line' ? (
                 <LineChart
+                  currency={settings.currency}
                   labels={labels}
                   series={[
                     { name: 'Income', color: c.accent, values: months.map((m) => m.incomeMinor) },
@@ -271,9 +304,12 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
               ) : null}
               {data === 'flow' && chart === 'pie' ? (
                 shown.incomeMinor + shown.spendingMinor === 0 ? (
-                  <EmptyState title="Nothing yet" body="No income or spending in this month." />
+                  <View style={styles.chartEmpty}>
+                    <Caption>No income or spending in this month.</Caption>
+                  </View>
                 ) : (
                   <PieChart
+                    formatValue={(v) => formatMoney(v, settings.currency)}
                     slices={[
                       { label: 'Income', value: shown.incomeMinor, color: c.accent },
                       { label: 'Spending', value: shown.spendingMinor, color: c.negative },
@@ -283,34 +319,36 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
               ) : null}
             </>
           ) : pieSlices.length > 0 ? (
-            <PieChart slices={pieSlices} selected={slice} onSlicePress={(l) => setSlice((s) => (s === l ? null : l))} />
-          ) : null}
+            <PieChart slices={pieSlices} formatValue={(v) => formatMoney(v, settings.currency)} selected={slice} onSlicePress={(l) => setSlice((s) => (s === l ? null : l))} />
+          ) : (
+            <View style={styles.chartEmpty}>
+              <Caption>Nothing spent in this month.</Caption>
+            </View>
+          )}
         </View>
         </View>
 
         {/* Ranked breakdown with each row's share of the month's spending. */}
         <View>
         <View style={styles.sectionHead}>
-          <SectionLabel style={{ paddingHorizontal: 0 }}>
+          <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>
             {data === 'flow' ? 'Top categories' : 'Breakdown'}
           </SectionLabel>
           {data === 'flow' && rows.length > TOP_IN_FLOW ? (
-            <Pressable accessibilityRole="button" onPress={() => changeData('category')} hitSlop={space.s1}>
+            <Pressable accessibilityRole="button" onPress={() => changeData('category')} hitSlop={15}>
               <Text style={[type.caption, { color: c.accent }]}>See all {rows.length}</Text>
             </Pressable>
           ) : null}
         </View>
         <View style={styles.list}>
           {listed.length === 0 ? (
-            <EmptyState
-              title="No spending yet"
-              body={`Nothing spent in ${isCurrent ? 'this month' : monthTitle(shown.from, today)}.`}
-            />
+            <Caption>{`Nothing spent in ${isCurrent ? 'this month' : monthTitle(shown.from, today)}.`}</Caption>
           ) : null}
           {listed.map((r, i) => {
             const share = rowsTotal > 0 ? r.minor / rowsTotal : 0;
-            const sliceLabel = i < 5 ? r.label : 'Other';
-            const barColor = usePie ? (i < 5 ? palette[i % palette.length] : c.text3) : c.negative;
+            const sliceIdx = sliceOfRow.get(r.id);
+            const sliceLabel = sliceIdx !== undefined ? pieSlices[sliceIdx].label : r.label;
+            const barColor = usePie ? (sliceIdx !== undefined ? pieSlices[sliceIdx].color : c.text3) : c.negative;
             const faded = usePie && slice !== null && slice !== sliceLabel;
             const rowPct = changePct(r.minor, r.prevMinor);
             return (
@@ -322,7 +360,7 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
                 style={[styles.rankRow, { opacity: faded ? 0.4 : 1 }]}
               >
                 <IconBox icon={r.icon} />
-                <View style={{ flex: 1, gap: space.half }}>
+                <View style={{ flex: 1, gap: space.s1 }}>
                   <View style={styles.rankHead}>
                     <Text style={[type.row, { color: c.text, flex: 1 }]} numberOfLines={1}>
                       {r.label}
@@ -349,6 +387,48 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
         </View>
         </View>
 
+        {drillRow ? (
+          <View>
+            <SectionLabel>{`${drillRow.label} over ${MONTHS} months`}</SectionLabel>
+            <View style={[styles.monthsCard, { backgroundColor: c.surface, padding: space.s2 }]}>
+              <ColumnChart currency={settings.currency} labels={labels} series={[{ name: drillRow.label, color: c.negative, values: drillTrend }]} />
+            </View>
+          </View>
+        ) : null}
+
+        {/* Day by day spending for the shown month. */}
+        <View>
+          <SectionLabel>Daily spending</SectionLabel>
+          <View style={styles.heatBox}>
+            <Heatmap days={heat} currency={settings.currency} onDayPress={setDay} />
+          </View>
+          {day && day >= shown.from && day <= shown.to ? (
+            <View style={[styles.heatBox, { gap: space.s1, marginTop: space.s1 }]}>
+              {snap.transactions.filter((t) => t.occurredOn === day).length === 0 ? (
+                <Caption>Nothing on this day.</Caption>
+              ) : (
+                snap.transactions
+                  .filter((t) => t.occurredOn === day)
+                  .map((t) => (
+                    <Pressable
+                      key={t.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${t.title || 'payment'}`}
+                      disabled={!onOpenTx}
+                      onPress={() => onOpenTx?.(t.id)}
+                      style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.s1 }}
+                    >
+                      <Text style={[type.row, { color: c.text, flex: 1 }]} numberOfLines={1}>
+                        {t.title || 'Payment'}
+                      </Text>
+                      <Amount minor={t.amountMinor} currency={t.currency} numberOfLines={1} />
+                    </Pressable>
+                  ))
+              )}
+            </View>
+          ) : null}
+        </View>
+
         {/* Recent months at a glance. Tapping one picks it, same as the Month dropdown. */}
         <View>
         <SectionLabel>Last {MONTHS} months</SectionLabel>
@@ -365,7 +445,7 @@ export function AnalysisScreen({ onClose }: { onClose: () => void }) {
                 style={[styles.monthRow, active ? { backgroundColor: c.accentTint } : null, i > 0 ? { borderTopColor: c.divider, borderTopWidth: StyleSheet.hairlineWidth } : null]}
               >
                 <View style={[styles.marker, { backgroundColor: active ? c.accent : 'transparent' }]} />
-                <View style={{ flex: 1, gap: space.half }}>
+                <View style={{ flex: 1, gap: space.s1 }}>
                   <View style={styles.rankHead}>
                     <Text style={[type.row, { color: c.text, flex: 1 }]} numberOfLines={1}>{i === 0 ? 'This month' : monthTitle(m.from, today)}</Text>
                     <View style={styles.noShrink}>
@@ -396,7 +476,7 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: space.s2,
     paddingBottom: space.s6,
-    gap: space.s3,
+    gap: space.s4,
   },
   pickers: {
     gap: space.s1,
@@ -408,7 +488,7 @@ const styles = StyleSheet.create({
   hero: {
     marginHorizontal: space.screen,
     padding: space.s2,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     gap: space.s1,
   },
   compare: {
@@ -422,7 +502,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.half,
     paddingHorizontal: space.s1,
-    paddingVertical: space.half,
+    height: space.s4,
     borderRadius: radius.pill,
   },
   stats: {
@@ -435,19 +515,29 @@ const styles = StyleSheet.create({
   stat: {
     flex: 1,
     minWidth: 0,
-    gap: space.half,
+    gap: space.s1,
+  },
+  heatBox: {
+    paddingHorizontal: space.screen,
   },
   chartBox: {
     paddingHorizontal: space.screen,
+  },
+  chartEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: space.screen,
+    marginBottom: space.s1,
   },
   list: {
     paddingHorizontal: space.screen,
+    minHeight: 160,
   },
   toggle: {
     width: 40,
@@ -475,7 +565,7 @@ const styles = StyleSheet.create({
   },
   monthsCard: {
     marginHorizontal: space.screen,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     overflow: 'hidden',
   },
   monthRow: {

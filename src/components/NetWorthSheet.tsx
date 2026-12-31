@@ -196,7 +196,7 @@ export function NetWorthSheet({
     [snap],
   );
   // The headline is the last point of the series, so the two always agree.
-  const total = (series.points.length ? series.last : netWorth(balances) + investmentsMinor);
+  const total = (series.points.length ? series.last : netWorth(balances, snap.accounts) + investmentsMinor);
 
   useEffect(() => {
     progress.value = withSpring(1, { ...SPRING, overshootClamping: true });

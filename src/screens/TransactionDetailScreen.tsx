@@ -4,8 +4,10 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { Text } from '../components/Text';
 import { Amount, Button, Caption, ListRow, Overlay, SectionLabel } from '../components/ui';
 import { deleteRepayment, deleteTransaction } from '../data/repository';
-import { longDate } from '../domain/dates';
+import { longDate, todayIso } from '../domain/dates';
+import type { EntryPrefill } from './AddTransactionScreen';
 import { formatMoney } from '../domain/money';
+import type { CurrencyCode } from '../domain/types';
 import { outstandingForSplit } from '../domain/ledger';
 import { byId } from '../domain/lookup';
 import { useStore } from '../state/store';
@@ -17,11 +19,13 @@ export function TransactionDetailScreen({
   onClose,
   onRepay,
   onEdit,
+  onAddAgain,
 }: {
   id: string;
   onClose: () => void;
   onRepay: (splitId: string) => void;
   onEdit: () => void;
+  onAddAgain: (prefill: EntryPrefill) => void;
 }) {
   const c = useColors();
   const { snap, refresh } = useStore();
@@ -42,10 +46,10 @@ export function TransactionDetailScreen({
     );
   }
 
-  const split = snap.splits.find((s) => s.transactionId === tx.id);
-  const friend = split ? friends.get(split.friendId) : undefined;
-  const repayments = split ? snap.repayments.filter((r) => r.splitId === split.id) : [];
-  const outstanding = split ? outstandingForSplit(split, snap.repayments) : 0;
+  // One entry per friend in the split (a split with several friends has one Split row each).
+  const shares = snap.splits.filter((s) => s.transactionId === tx.id);
+  const split = shares[0];
+  const splitNames = shares.map((sh) => friends.get(sh.friendId)?.name ?? 'a friend').join(', ');
   const sign = tx.type === 'income' ? 1 : tx.type === 'expense' ? -1 : 0;
   const category = tx.categoryId ? categories.get(tx.categoryId) : undefined;
   const account = accounts.get(tx.accountId);
@@ -85,6 +89,23 @@ export function TransactionDetailScreen({
       footer={
         <View style={{ gap: space.s1 }}>
           {tx.type !== 'transfer' ? <Button label="Edit payment" wide onPress={onEdit} /> : null}
+          {tx.type !== 'transfer' ? (
+            <Button
+              label="Add again"
+              variant="secondary"
+              wide
+              onPress={() =>
+                onAddAgain({
+                  kind: tx.type === 'income' ? 'income' : 'expense',
+                  amountMinor: tx.amountMinor,
+                  title: tx.title,
+                  dateOn: todayIso(),
+                  categoryId: tx.categoryId,
+                  friendId: null,
+                })
+              }
+            />
+          ) : null}
           <Button label="Delete payment" variant="secondary" wide onPress={confirmDelete} />
         </View>
       }
@@ -98,42 +119,58 @@ export function TransactionDetailScreen({
 
         <View style={{ marginTop: space.s3 }}>
           <ListRow first title="Type" end={<Text style={[type.row, { color: c.text }]}>{labelFor(tx.type)}</Text>} />
-          {category ? <ListRow title="Category" end={<Text style={[type.row, { color: c.text }]}>{category.name}</Text>} /> : null}
+          {category ? <ListRow title="Category" end={<Text style={[type.row, { color: c.text, maxWidth: '60%' }]} numberOfLines={1}>{category.name}</Text>} /> : null}
           <ListRow
             title={tx.type === 'transfer' ? 'From' : 'Account'}
-            end={<Text style={[type.row, { color: c.text }]}>{account?.name ?? '—'}</Text>}
+            end={<Text style={[type.row, { color: c.text, maxWidth: '60%' }]} numberOfLines={1}>{account?.name ?? '—'}</Text>}
           />
-          {toAccount ? <ListRow title="To" end={<Text style={[type.row, { color: c.text }]}>{toAccount.name}</Text>} /> : null}
+          {toAccount ? <ListRow title="To" end={<Text style={[type.row, { color: c.text, maxWidth: '60%' }]} numberOfLines={1}>{toAccount.name}</Text>} /> : null}
+          {tx.origCurrency && tx.origAmountMinor != null ? (
+            <ListRow
+              title={`Original: ${formatMoney(tx.origAmountMinor, tx.origCurrency as CurrencyCode)}`}
+              caption={`Rate: 1 ${tx.origCurrency} = ${tx.fxRate ?? '?'} ${tx.currency}, dated ${tx.fxRateOn ?? 'unknown'}`}
+            />
+          ) : null}
           {tx.note ? <ListRow title="Note" caption={tx.note} /> : null}
         </View>
 
         {split ? (
           <View style={{ marginTop: space.s4 }}>
-            <SectionLabel>Split with {friend?.name ?? 'a friend'}</SectionLabel>
+            <SectionLabel>{`Split with ${splitNames}`}</SectionLabel>
             <ListRow first title="Your share" end={<Amount minor={split.yourShareMinor} currency={tx.currency} />} />
-            <ListRow
-              title={`${friend?.name ?? 'Friend'}'s share`}
-              caption="Receivable"
-              end={<Amount minor={split.friendShareMinor} currency={tx.currency} />}
-            />
-            <ListRow
-              title="Still owed to you"
-              end={<Amount minor={outstanding} currency={tx.currency} tone={outstanding > 0 ? 'pos' : 'default'} />}
-            />
-            {repayments.map((r) => (
-              <ListRow
-                key={r.id}
-                title={`Repaid ${formatMoney(r.amountMinor, tx.currency)}`}
-                caption={`${longDate(r.occurredOn)} · ${r.method.toUpperCase()}${r.reference ? ' · ' + r.reference : ''}`}
-                onPress={() => undoRepayment(r.id)}
-                end={<Text style={[type.caption, { color: c.text2 }]}>Undo</Text>}
-              />
-            ))}
-            {outstanding > 0 ? (
-              <View style={{ paddingHorizontal: space.screen, paddingTop: space.s2 }}>
-                <Button label="Record repayment" variant="secondary" wide onPress={() => onRepay(split.id)} />
-              </View>
-            ) : null}
+            {shares.map((sh) => {
+              const left = outstandingForSplit(sh, snap.repayments);
+              const name = friends.get(sh.friendId)?.name ?? 'Friend';
+              return (
+                <React.Fragment key={sh.id}>
+                  <ListRow
+                    title={`${name}'s share`}
+                    caption="Receivable"
+                    end={<Amount minor={sh.friendShareMinor} currency={tx.currency} />}
+                  />
+                  <ListRow
+                    title={`Still owed by ${name}`}
+                    end={<Amount minor={left} currency={tx.currency} tone={left > 0 ? 'pos' : 'default'} />}
+                  />
+                  {snap.repayments
+                    .filter((r) => r.splitId === sh.id)
+                    .map((r) => (
+                      <ListRow
+                        key={r.id}
+                        title={`${name} repaid ${formatMoney(r.amountMinor, tx.currency)}`}
+                        caption={`${longDate(r.occurredOn)} · ${r.method.toUpperCase()}${r.reference ? ' · ' + r.reference : ''}`}
+                        onPress={() => undoRepayment(r.id)}
+                        end={<Text style={[type.caption, { color: c.text2 }]}>Undo</Text>}
+                      />
+                    ))}
+                  {left > 0 ? (
+                    <View style={{ paddingHorizontal: space.screen, paddingTop: space.s2 }}>
+                      <Button label={`Record repayment from ${name}`} variant="secondary" wide onPress={() => onRepay(sh.id)} />
+                    </View>
+                  ) : null}
+                </React.Fragment>
+              );
+            })}
           </View>
         ) : null}
       </ScrollView>

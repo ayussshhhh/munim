@@ -50,7 +50,14 @@ reference/
 /reference/
 design/references/
 design/versions/
+design/experiment-30-dec/
+design/redesign-preview/
+apk-builds/
+apk-test/
 .claude/
 .agent/
 .agents/
 DEVLOG.md
+
+# Local folder map (context for the owner, never commit)
+FOLDER_MAP.md

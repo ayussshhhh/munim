@@ -7,9 +7,14 @@ import { Popup } from './Popup';
 import { IconPicker } from './IconPicker';
 import { createCategory, createFriend } from '../data/repository';
 import { useStore } from '../state/store';
-import type { CategoryKind } from '../domain/types';
+import type { Account, CategoryKind } from '../domain/types';
 import { useColors } from '../theme/useColors';
 import { radius, space, type } from '../theme/tokens';
+
+// Accounts to offer in a picker. Archived accounts are hidden, but their balances and old payments stay.
+export function activeAccounts(accounts: Account[]): Account[] {
+  return accounts.filter((a) => !a.archived);
+}
 
 export interface PickOption {
   id: string;
@@ -38,7 +43,7 @@ export function PickerPopup({
   const c = useColors();
   return (
     <Popup title={title} onClose={onClose} footer={footer}>
-      <View style={{ gap: space.half }}>
+      <View style={{ gap: space.s1 }}>
         {options.map((o) => {
           const on = o.id === selectedId;
           return (
@@ -103,16 +108,23 @@ export function AddPersonPopup({ onCreated, onClose }: { onCreated: (id: string)
 }
 
 // Category choice with sub-categories shown under their parent, and an inline form to add one.
+// In multi mode the list stays open and ticks categories (used by budgets). A category whose parent is ticked is included already.
 export function CategoryPopup({
   kind,
   selectedId,
   onSelect,
   onClose,
+  multi = false,
+  selectedIds,
+  onToggle,
 }: {
   kind: CategoryKind;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
   onClose: () => void;
+  multi?: boolean;
+  selectedIds?: string[];
+  onToggle?: (id: string) => void;
 }) {
   const c = useColors();
   const { snap, refresh } = useStore();
@@ -131,7 +143,8 @@ export function CategoryPopup({
     if (!name.trim()) return setError('Give the category a name.');
     const created = await createCategory({ name, kind, icon, parentId });
     await refresh();
-    onSelect(created.id);
+    if (multi) onToggle?.(created.id);
+    else onSelect?.(created.id);
     onClose();
   };
 
@@ -171,45 +184,73 @@ export function CategoryPopup({
     );
   }
 
-  const rows: PickOption[] = [];
+  const ids = selectedIds ?? [];
+  const rows: (PickOption & { parentId?: string })[] = [];
   for (const r of roots) {
     rows.push({ id: r.id, label: r.name, icon: r.icon as IconName });
-    for (const ch of childrenOf(r.id)) rows.push({ id: ch.id, label: ch.name, icon: ch.icon as IconName, indent: true });
+    for (const ch of childrenOf(r.id)) {
+      rows.push({ id: ch.id, label: ch.name, icon: ch.icon as IconName, indent: true, parentId: r.id });
+    }
   }
+
+  const newButton = <Button label="New category" variant="secondary" wide icon="plus" onPress={() => setAdding(true)} />;
 
   return (
     <Popup
       title="Category"
       onClose={onClose}
-      footer={<Button label="New category" variant="secondary" wide icon="plus" onPress={() => setAdding(true)} />}
+      footer={
+        multi ? (
+          <View style={{ gap: space.s1 }}>
+            <Button label="Done" wide onPress={onClose} />
+            {newButton}
+          </View>
+        ) : (
+          newButton
+        )
+      }
     >
-      <View style={{ gap: space.half }}>
-        <Pressable
-          onPress={() => {
-            onSelect('');
-            onClose();
-          }}
-          style={[styles.row, { backgroundColor: selectedId === null ? c.accentTint : 'transparent' }]}
-        >
-          <Text style={[type.row, { color: c.text2, flex: 1 }]}>No category</Text>
-          {selectedId === null ? <Feather name="check" size={18} color={c.accent} /> : null}
-        </Pressable>
+      <View style={{ gap: space.s1 }}>
+        {multi ? null : (
+          <Pressable
+            onPress={() => {
+              onSelect?.('');
+              onClose();
+            }}
+            style={[styles.row, { backgroundColor: selectedId === null ? c.accentTint : 'transparent' }]}
+          >
+            <Text style={[type.row, { color: c.text2, flex: 1 }]}>No category</Text>
+            {selectedId === null ? <Feather name="check" size={18} color={c.accent} /> : null}
+          </Pressable>
+        )}
         {rows.map((o) => {
-          const on = o.id === selectedId;
+          const covered = !!o.parentId && ids.includes(o.parentId);
+          const on = multi ? ids.includes(o.id) : o.id === selectedId;
+          const showCheck = on && !covered;
           return (
             <Pressable
               key={o.id}
               accessibilityRole="button"
-              accessibilityState={{ selected: on }}
+              accessibilityState={{ selected: on, disabled: covered }}
+              disabled={covered}
               onPress={() => {
-                onSelect(o.id);
+                if (multi) {
+                  onToggle?.(o.id);
+                  return;
+                }
+                onSelect?.(o.id);
                 onClose();
               }}
-              style={[styles.row, { backgroundColor: on ? c.accentTint : 'transparent', marginLeft: o.indent ? space.s4 : 0 }]}
+              style={[styles.row, { backgroundColor: on && !multi ? c.accentTint : 'transparent', marginLeft: o.indent ? space.s4 : 0 }]}
             >
               {o.icon ? <IconBox icon={o.icon} /> : null}
-              <Text style={[type.row, { color: c.text, flex: 1 }]}>{o.label}</Text>
-              {on ? <Feather name="check" size={18} color={c.accent} /> : null}
+              <View style={{ flex: 1 }}>
+                <Text style={[type.row, { color: covered ? c.text3 : c.text }]} numberOfLines={1}>
+                  {o.label}
+                </Text>
+                {covered ? <Caption>Included with parent</Caption> : null}
+              </View>
+              {showCheck ? <Feather name="check" size={18} color={c.accent} /> : null}
             </Pressable>
           );
         })}
@@ -234,7 +275,7 @@ const styles = StyleSheet.create({
   },
   chip: {
     paddingHorizontal: space.s2,
-    height: 36,
+    height: space.s5,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

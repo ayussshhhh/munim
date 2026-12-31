@@ -1,43 +1,58 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, type ReactNode } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../components/Text';
 import { PressFeedback } from '../components/Press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { Amount, Caption, EmptyState, IconBox, IconButton, ListRow, ProfileAvatar, SectionLabel, type IconName } from '../components/ui';
-import { SAMPLE_HOLDINGS, sampleTotal } from '../data/sampleInvestments';
-import { accountBalances, netWorth, netWorthAt, periodTotals } from '../domain/ledger';
-import { navClearance } from '../components/FloatingNav';
-import { addDaysIso, dayLabel, monthEndIso, monthStartIso, todayIso } from '../domain/dates';
-import { byId, initialsOf, viewOf } from '../domain/lookup';
+import { Amount, Button, Caption, IconBox, IconButton, ListRow, ProfileAvatar, SectionLabel, type IconName } from '../components/ui';
+import { BudgetCard } from '../components/BudgetCard';
+import { holdingsTotal } from '../domain/holdings';
+import { accountBalances, netWorth, friendBalances, friendTotals, netWorthAt, periodTotals } from '../domain/ledger';
+import { budgetProgress } from '../domain/budgets';
+import { sumPlanned, upcomingSplit } from '../domain/planned';
+import { navClearance, useScrollNav } from '../components/FloatingNav';
+import { addDaysIso, longDate, monthEndIso, monthStartIso, todayIso } from '../domain/dates';
+import { initialsOf } from '../domain/lookup';
 import { useStore } from '../state/store';
 import { useColors } from '../theme/useColors';
 import { formatMoney } from '../domain/money';
+import AmbientGlow from '../components/AmbientGlow';
 import { radius, space, type } from '../theme/tokens';
-
-
-const ICON_FALLBACK: IconName = 'circle';
+import type { HomeSectionKey } from '../domain/types';
 
 export function HomeScreen({
   onOpenSettings,
-  onOpenTx,
   onOpenAccount,
   onOpenNotifications,
   onEditAccount,
-  onSeeAll,
+  onOpenAccountDetail,
   onOpenAnalysis,
   onOpenNetWorth,
+  onOpenBudgets,
+  onOpenBudget,
+  onNewBudget,
+  onOpenUpcoming,
+  onOpenPeople,
+  onOpenTransaction,
+  onScrollDirection,
 }: {
   onOpenSettings: () => void;
-  onOpenTx: (id: string) => void;
   onOpenAccount: () => void;
   onOpenNotifications: () => void;
   onEditAccount: (id: string) => void;
-  onSeeAll: () => void;
+  onOpenAccountDetail: (id: string) => void;
   onOpenAnalysis: () => void;
   onOpenNetWorth: () => void;
+  onOpenBudgets: () => void;
+  onOpenBudget: (id: string) => void;
+  onNewBudget: () => void;
+  onOpenUpcoming: () => void;
+  onOpenPeople: () => void;
+  onOpenTransaction: (id: string) => void;
+  onScrollDirection?: (dir: 'down' | 'up') => void;
 }) {
   const c = useColors();
+  const { scrollProps } = useScrollNav(onScrollDirection);
   const insets = useSafeAreaInsets();
   const { snap, settings, updateSettings } = useStore();
   const today = todayIso();
@@ -46,8 +61,8 @@ export function HomeScreen({
     () => accountBalances(snap.accounts, snap.transactions, snap.repayments, snap.friendPayments),
     [snap],
   );
-  // Investments are sample data for now. They count toward net worth only when the toggle is on.
-  const investmentsMinor = settings.includeInvestments ? sampleTotal(SAMPLE_HOLDINGS) : 0;
+  // Uploaded holdings count toward net worth only when the toggle is on. No upload means 0.
+  const investmentsMinor = settings.includeInvestments ? holdingsTotal(snap.holdings) : 0;
   // Net worth counts only what has happened up to today; future-dated payments are left out.
   const total =
     netWorthAt(snap.accounts, snap.transactions, snap.repayments, snap.friendPayments, `${today}T23:59`) + investmentsMinor;
@@ -63,16 +78,24 @@ export function HomeScreen({
     return periodTotals(snap.transactions, monthStartIso(today), monthEndIso(today));
   }, [snap.transactions]);
 
-  const maps = useMemo(
-    () => ({
-      categories: byId(snap.categories),
-      accounts: byId(snap.accounts),
-      friends: byId(snap.friends),
-      splitByTx: new Map(snap.splits.map((s) => [s.transactionId, s])),
-    }),
+  // Every active budget shows its current period's spend against the limit, in creation order.
+  const activeBudgets = useMemo(
+    () =>
+      snap.budgets
+        .filter((b) => !b.archived)
+        .map((b) => ({ b, progress: budgetProgress(b, snap.transactions, snap.categories, today) })),
+    [snap, today],
+  );
+  const showNetWorth = settings.homeSections.find((s) => s.key === 'netWorth')?.visible !== false;
+  const planning = useMemo(() => upcomingSplit(snap.planned, today, 7), [snap.planned, today]);
+  const dueSoon = useMemo(() => sumPlanned(planning.upcoming, settings.currency), [planning.upcoming, settings.currency]);
+  const overdueSum = useMemo(() => sumPlanned(planning.overdue, settings.currency), [planning.overdue, settings.currency]);
+  const hasActiveBudgets = activeBudgets.length > 0;
+  const totals = useMemo(
+    () => friendTotals(friendBalances(snap.friends, snap.splits, snap.repayments, snap.transactions, snap.friendPayments)),
     [snap],
   );
-  const recent = snap.transactions.slice(0, 5);
+  const recent = useMemo(() => snap.transactions.slice(0, 5), [snap.transactions]);
 
   // Opens net worth on a downward drag. Capture phase, so it wins over the chips and the scroll view.
   const pull = useMemo(
@@ -87,24 +110,239 @@ export function HomeScreen({
     [],
   );
 
+  // Each Home section, keyed so the order and visibility come from settings.homeSections.
+  const sectionNodes: Record<HomeSectionKey, ReactNode> = {
+    netWorth: null, // The net worth card above is fixed; the figure block is toggled separately.
+    owed: (
+      <View style={{ marginTop: space.s4 }}>
+        <Pressable accessibilityRole="button" onPress={onOpenPeople} hitSlop={{ top: space.s2, bottom: space.s2 }} style={styles.secHead}>
+          <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Owed</SectionLabel>
+          <Text style={[type.label, { color: c.text, fontWeight: '500', textDecorationLine: 'underline' }]}>See all</Text>
+        </Pressable>
+        <View style={styles.tiles}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Owed to you"
+            onPress={onOpenPeople}
+            style={[styles.tile, { backgroundColor: c.cardFill, borderWidth: 1, borderColor: c.rimTop }]}
+          >
+            <Caption>Owed to you</Caption>
+            <Text style={[type.title, { color: totals.owedToYouMinor > 0 ? c.accent : c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+              {formatMoney(totals.owedToYouMinor, settings.currency)}
+            </Text>
+            <Caption>{totals.people === 0 ? 'All settled' : `${totals.people} ${totals.people === 1 ? 'person' : 'people'}`}</Caption>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="You owe"
+            onPress={onOpenPeople}
+            style={[styles.tile, { backgroundColor: c.cardFill, borderWidth: 1, borderColor: c.rimTop }]}
+          >
+            <Caption>You owe</Caption>
+            <Text style={[type.title, { color: totals.youOweMinor > 0 ? c.negative : c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+              {formatMoney(totals.youOweMinor, settings.currency)}
+            </Text>
+            <Caption>{totals.people === 0 ? 'All settled' : `${totals.people} ${totals.people === 1 ? 'person' : 'people'}`}</Caption>
+          </Pressable>
+        </View>
+      </View>
+    ),
+    recent: (
+      <View style={{ marginTop: space.s4 }}>
+        <View style={styles.secHead}>
+          <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Recent</SectionLabel>
+        </View>
+        {recent.length === 0 ? (
+          <View style={styles.summaryLine}>
+            <Caption>Nothing recorded yet.</Caption>
+          </View>
+        ) : (
+          recent.map((tx, i) => {
+            const cat = snap.categories.find((k) => k.id === tx.categoryId);
+            const acc = snap.accounts.find((a) => a.id === tx.accountId);
+            const sign = tx.type === 'income' ? 1 : tx.type === 'expense' ? -1 : 0;
+            return (
+              <ListRow
+                key={tx.id}
+                first={i === 0}
+                onPress={() => onOpenTransaction(tx.id)}
+                leading={<IconBox icon={(cat?.icon as IconName) || 'circle'} />}
+                title={tx.title || cat?.name || (tx.type === 'transfer' ? 'Transfer' : 'Payment')}
+                caption={[cat?.name, acc?.name].filter(Boolean).join(' · ')}
+                end={<Amount minor={sign * tx.amountMinor} currency={tx.currency} signed tone={sign > 0 ? 'pos' : 'default'} />}
+              />
+            );
+          })
+        )}
+      </View>
+    ),
+    month: (
+      <View style={{ marginTop: space.s4 }}>
+        <Pressable accessibilityRole="button" onPress={onOpenAnalysis} hitSlop={{ top: space.s2, bottom: space.s2 }} style={styles.secHead}>
+          <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>This month</SectionLabel>
+          <Text style={[type.label, { color: c.text, fontWeight: '500', textDecorationLine: 'underline' }]}>See all</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Monthly analysis"
+          onPress={onOpenAnalysis}
+          style={[styles.monthCard, { backgroundColor: c.cardFill, borderWidth: 1, borderColor: c.rimTop }]}
+        >
+          <View style={styles.monthStats}>
+            <View style={styles.monthStat}>
+              <Caption>Income</Caption>
+              <Amount minor={month.incomeMinor} currency={settings.currency} tone="pos" />
+            </View>
+            <View style={styles.monthStat}>
+              <Caption>Spending</Caption>
+              <Amount minor={month.spendingMinor} currency={settings.currency} />
+            </View>
+          </View>
+        </Pressable>
+      </View>
+    ),
+    budgets: (
+        <View style={{ marginTop: space.s4 }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onOpenBudgets}
+            hitSlop={{ top: space.s2, bottom: space.s2 }}
+            style={styles.secHead}
+          >
+            <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Budgets</SectionLabel>
+            <Text style={[type.label, { color: c.text, fontWeight: '500', textDecorationLine: 'underline' }]}>See all</Text>
+          </Pressable>
+          {!hasActiveBudgets ? (
+            <View style={styles.block}>
+              <Caption>Set a limit for groceries, eating out or anything else.</Caption>
+              <Button label="Create budget" wide icon="plus" onPress={onNewBudget} />
+            </View>
+          ) : (
+            <View style={styles.budgetStack}>
+              {activeBudgets.map(({ b, progress }) =>
+                progress ? (
+                  <BudgetCard
+                    key={b.id}
+                    name={b.name}
+                    progress={progress}
+                    currency={settings.currency}
+                    compact
+                    onPress={() => onOpenBudget(b.id)}
+                  />
+                ) : (
+                  <ListRow
+                    key={b.id}
+                    first
+                    onPress={() => onOpenBudget(b.id)}
+                    title={b.name}
+                    caption={`Starts ${longDate(b.anchorOn)}`}
+                  />
+                ),
+              )}
+            </View>
+          )}
+        </View>
+    ),
+    upcoming: (
+        <View style={{ marginTop: space.s4 }}>
+          <Pressable accessibilityRole="button" onPress={onOpenUpcoming} hitSlop={{ top: space.s2, bottom: space.s2 }} style={styles.secHead}>
+            <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Upcoming</SectionLabel>
+            <Text style={[type.label, { color: c.text, fontWeight: '500', textDecorationLine: 'underline' }]}>See all</Text>
+          </Pressable>
+          <View style={styles.tiles}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Upcoming, next 7 days"
+              onPress={onOpenUpcoming}
+              style={[styles.tile, { backgroundColor: c.cardFill, borderWidth: 1, borderColor: c.rimTop }]}
+            >
+              <Caption>Upcoming</Caption>
+              <Text style={[type.title, { color: c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+                {formatMoney(dueSoon.totalMinor, settings.currency)}
+              </Text>
+              <Caption>{`${dueSoon.count} due in 7 days`}</Caption>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Overdue items"
+              onPress={onOpenUpcoming}
+              style={[styles.tile, { backgroundColor: c.cardFill, borderWidth: 1, borderColor: c.rimTop }]}
+            >
+              <Caption>Overdue</Caption>
+              <Text style={[type.title, { color: overdueSum.count > 0 ? c.warning : c.text, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+                {formatMoney(overdueSum.totalMinor, settings.currency)}
+              </Text>
+              <Caption>{`${overdueSum.count} overdue`}</Caption>
+            </Pressable>
+          </View>
+        </View>
+    ),
+    accounts: (
+        <View style={{ marginTop: space.s4 }}>
+          <View style={styles.secHead}>
+            <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Accounts</SectionLabel>
+            <Caption>This device</Caption>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: space.screen, gap: space.s1, paddingTop: space.s2 }}
+          >
+            {snap.accounts.map((a) => (
+              <PressFeedback
+                key={a.id}
+                accessibilityRole="button"
+                accessibilityHint="Long press to edit"
+                onPress={() => onOpenAccountDetail(a.id)}
+                onLongPress={() => onEditAccount(a.id)}
+                delayLongPress={350}
+                style={[styles.acard, { backgroundColor: c.cardFill, borderWidth: 1, borderColor: c.rimTop }]}
+              >
+                <Text style={[type.caption, { color: c.text2 }]} numberOfLines={1}>
+                  {a.name}
+                </Text>
+                <Amount minor={balances.get(a.id) ?? 0} currency={a.currency} size="title" numberOfLines={1} />
+              </PressFeedback>
+            ))}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add account"
+              onPress={onOpenAccount}
+              style={[styles.acard, styles.acardAdd, { borderColor: c.text3 }]}
+            >
+              <Feather name="plus" size={20} color={c.text2} />
+              <Text style={[type.caption, { color: c.text2 }]}>Add account</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+    ),
+  };
+
   return (
     <View style={{ flex: 1 }}>
       {/* The net worth card flows up through the header: avatar and bell sit on it, and it hangs down with rounded bottom corners. Pull down on it to open the full overview. */}
+      <View style={{ position: 'relative' }}>
+      <AmbientGlow />
       <View
-        style={[styles.netCard, { backgroundColor: c.surfaceRaised, paddingTop: insets.top + space.s2 }]}
+        style={[styles.netCard, { backgroundColor: c.surfaceRaised, borderWidth: 1, borderColor: c.rimTop, paddingTop: insets.top + space.s2 }]}
         {...pull.panHandlers}
       >
         <View style={styles.topbar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open settings" onPress={onOpenSettings}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open settings" onPress={onOpenSettings} hitSlop={4}>
             <ProfileAvatar avatar={settings.avatar} initials={initialsOf(settings.name)} />
           </Pressable>
-          <IconButton icon="bell" label="Notifications" onPress={onOpenNotifications} />
+          <View>
+            <IconButton icon="bell" label="Notifications" onPress={onOpenNotifications} />
+            {planning.overdue.length > 0 ? <View pointerEvents="none" style={[styles.bellDot, { backgroundColor: c.warning }]} /> : null}
+          </View>
         </View>
         {/* The figure gets the full width on its own line, so a longer value never pushes the other details. */}
+        {showNetWorth ? (
         <View style={styles.figureBlock}>
-          <SectionLabel style={{ paddingHorizontal: 0, marginBottom: space.half }}>Net worth</SectionLabel>
+          <SectionLabel style={{ paddingHorizontal: 0, marginBottom: space.s1 }}>Net worth</SectionLabel>
           <Amount minor={total} currency={settings.currency} size={figureSize} numberOfLines={1} />
         </View>
+        ) : null}
         {/* Companion details sit on a row of their own, below the figure. */}
         <View style={styles.netMeta}>
           {monthPct === null ? (
@@ -131,103 +369,15 @@ export function HomeScreen({
         </View>
         <View style={[styles.grab, { backgroundColor: c.text2, marginTop: space.s2 }]} />
       </View>
+      </View>
 
-      <ScrollView contentContainerStyle={{ paddingTop: space.s3, paddingBottom: navClearance(insets.bottom) }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Monthly analysis"
-          onPress={onOpenAnalysis}
-          style={[styles.monthCard, { backgroundColor: c.surface }]}
-        >
-          <View style={styles.monthHead}>
-            <Caption>This month</Caption>
-            <Feather name="chevron-right" size={18} color={c.text2} />
-          </View>
-          <View style={styles.monthStats}>
-            <View style={styles.monthStat}>
-              <Caption>Income</Caption>
-              <Amount minor={month.incomeMinor} currency={settings.currency} tone="pos" />
-            </View>
-            <View style={styles.monthStat}>
-              <Caption>Spending</Caption>
-              <Amount minor={month.spendingMinor} currency={settings.currency} />
-            </View>
-          </View>
-        </Pressable>
-
-        <View style={{ marginTop: space.s4 }}>
-          <View style={styles.secHead}>
-            <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Accounts</SectionLabel>
-            <Caption>This device</Caption>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: space.screen, gap: space.s1, paddingTop: space.s1 }}
-          >
-            {snap.accounts.map((a) => (
-              <PressFeedback
-                key={a.id}
-                accessibilityRole="button"
-                accessibilityHint="Long press to edit"
-                onLongPress={() => onEditAccount(a.id)}
-                delayLongPress={350}
-                style={[styles.acard, { backgroundColor: c.surface }]}
-              >
-                <Text style={[type.caption, { color: c.text2 }]} numberOfLines={1}>
-                  {a.name}
-                </Text>
-                <Amount minor={balances.get(a.id) ?? 0} currency={a.currency} size="title" numberOfLines={1} />
-              </PressFeedback>
-            ))}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add account"
-              onPress={onOpenAccount}
-              style={[styles.acard, styles.acardAdd, { borderColor: c.text3 }]}
-            >
-              <Feather name="plus" size={20} color={c.text2} />
-              <Text style={[type.caption, { color: c.text2 }]}>Add account</Text>
-            </Pressable>
-          </ScrollView>
+      <ScrollView {...scrollProps} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: navClearance(insets.bottom, settings.aiEnabled) }}>
+      {settings.homeSections.filter((s) => s.visible && s.key !== 'netWorth').map((s) => (
+        <View key={s.key}>
+          {sectionNodes[s.key]}
         </View>
+      ))}
 
-        <View style={{ marginTop: space.s4 }}>
-          <View style={styles.secHead}>
-            <SectionLabel style={{ paddingHorizontal: 0, marginBottom: 0 }}>Recent</SectionLabel>
-            <Pressable onPress={onSeeAll} accessibilityRole="button">
-              <Text style={[type.label, { color: c.text, fontWeight: '500', textDecorationLine: 'underline' }]}>See all</Text>
-            </Pressable>
-          </View>
-          {recent.length === 0 ? (
-            <View style={{ paddingHorizontal: space.screen, paddingTop: space.s2 }}>
-              <EmptyState title="No payments yet" body="Tap Add to record your first one." />
-            </View>
-          ) : (
-            recent.map((tx, i) => {
-              const v = viewOf(tx, maps);
-              const sign = tx.type === 'income' ? 1 : tx.type === 'expense' ? -1 : 0;
-              return (
-                <ListRow
-                  key={tx.id}
-                  first={i === 0}
-                  onPress={() => onOpenTx(tx.id)}
-                  leading={<IconBox icon={(v.category?.icon as IconName) || ICON_FALLBACK} />}
-                  title={tx.title || v.category?.name || 'Payment'}
-                  caption={`${dayLabel(tx.occurredOn, today)} · ${v.account?.name ?? ''}`}
-                  end={
-                    <Amount
-                      minor={sign === 0 ? tx.amountMinor : sign * tx.amountMinor}
-                      currency={tx.currency}
-                      signed={sign !== 0}
-                      tone={sign > 0 ? 'pos' : 'default'}
-                    />
-                  }
-                />
-              );
-            })
-          )}
-        </View>
       </ScrollView>
 
     </View>
@@ -235,6 +385,14 @@ export function HomeScreen({
 }
 
 const styles = StyleSheet.create({
+  bellDot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
   topbar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -282,15 +440,10 @@ const styles = StyleSheet.create({
   // Hangs down from the header like a pull-down tab: flush at the top, rounded only at the bottom.
   monthCard: {
     marginHorizontal: space.screen,
-    marginTop: space.s3,
+    marginTop: space.s1,
     padding: space.s2,
     borderRadius: radius.xl,
     gap: space.s2,
-  },
-  monthHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   monthStats: {
     flexDirection: 'row',
@@ -298,11 +451,12 @@ const styles = StyleSheet.create({
   },
   monthStat: {
     flex: 1,
-    gap: space.half,
+    gap: space.s1,
   },
   deltaPill: {
     paddingHorizontal: space.s1,
-    paddingVertical: space.half,
+    height: space.s4,
+    justifyContent: 'center',
     borderRadius: radius.pill,
   },
   netCard: {
@@ -317,10 +471,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: space.screen,
   },
+  summaryLine: {
+    paddingHorizontal: space.screen,
+    paddingTop: space.s2,
+  },
+  block: {
+    paddingHorizontal: space.screen,
+    paddingTop: space.s2,
+    gap: space.s2,
+  },
+  budgetStack: {
+    paddingTop: space.s2,
+    gap: space.s1,
+  },
+  tiles: {
+    flexDirection: 'row',
+    gap: space.s2,
+    marginHorizontal: space.screen,
+    marginTop: space.s2,
+  },
+  tile: {
+    flex: 1,
+    padding: space.s2,
+    borderRadius: radius.xl,
+    gap: space.s1,
+  },
   acard: {
     width: 168,
     padding: space.s2,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     gap: space.s1,
   },
   acardAdd: {

@@ -3,6 +3,14 @@ import type { Account, Friend, FriendPayment, Repayment, Split, Transaction } fr
 // Pure ledger calculations (PRD §5). Everything here works on minor-unit integers.
 // v1 keeps every account in one currency, so no exchange conversion happens here.
 
+// Planned items are excluded until they are posted. A posted item enters the ledger once, as a transaction
+// dated on the posting day (PRD §5.1 and §5.5).
+// The effect of a friend payment on its account: money out for paid_back and lent, money in for borrowed.
+// The friend's balance moves by the opposite amount, so the two always cancel.
+export function friendPaymentEffect(p: FriendPayment): number {
+  return p.direction === 'borrowed' ? p.amountMinor : -p.amountMinor;
+}
+
 // Balance of every account after all movements. Income raises, expenses lower, transfers move money,
 // and repayments raise the wallet they were paid into. A split expense still moves the full amount
 // out of the wallet (you paid it), so only the friend's part is a receivable.
@@ -31,15 +39,32 @@ export function accountBalances(
     }
   }
   for (const r of repayments) add(r.accountId, r.amountMinor);
-  for (const p of friendPayments) add(p.accountId, -p.amountMinor);
+  for (const p of friendPayments) add(p.accountId, friendPaymentEffect(p));
   return balances;
 }
 
 // Net worth = sum of account balances (PRD §5.5), in the single v1 currency.
-export function netWorth(balances: Map<string, number>): number {
+// Pass the accounts to leave out those marked excludeFromTotal. Archived accounts still count.
+export function netWorth(balances: Map<string, number>, accounts?: Account[]): number {
+  const skip = new Set((accounts ?? []).filter((a) => a.excludeFromTotal).map((a) => a.id));
   let total = 0;
-  for (const v of balances.values()) total += v;
+  for (const [id, v] of balances) if (!skip.has(id)) total += v;
   return total;
+}
+
+// Ids of the accounts that count toward net worth.
+function countedIds(accounts: Account[]): Set<string> {
+  return new Set(accounts.filter((a) => !a.excludeFromTotal).map((a) => a.id));
+}
+
+// The effect of one transaction on net worth: income and your own expenses move it, and a transfer moves it
+// only when it crosses between a counted and an excluded account.
+function netWorthEffect(t: Transaction, counted: Set<string>): number {
+  if (t.type === 'income') return counted.has(t.accountId) ? t.amountMinor : 0;
+  if (t.type === 'expense') return !t.paidByFriendId && counted.has(t.accountId) ? -t.amountMinor : 0;
+  const from = counted.has(t.accountId);
+  const to = !!t.toAccountId && counted.has(t.toAccountId);
+  return from === to ? 0 : to ? t.amountMinor : -t.amountMinor;
 }
 
 // Your spending and income for a date range (inclusive, YYYY-MM-DD strings compare correctly).
@@ -78,7 +103,7 @@ export function friendBalances(
   }
   // Money you paid back to them reduces what you owe.
   for (const p of friendPayments) {
-    result.set(p.friendId, (result.get(p.friendId) ?? 0) + p.amountMinor);
+    result.set(p.friendId, (result.get(p.friendId) ?? 0) - friendPaymentEffect(p));
   }
 
   const splitById = new Map(splits.map((s) => [s.id, s]));
@@ -91,6 +116,24 @@ export function friendBalances(
     result.set(s.friendId, (result.get(s.friendId) ?? 0) - r.amountMinor);
   }
   return result;
+}
+
+// Totals from friendBalances: nets per friend first, then sums each side.
+export function friendTotals(balances: Map<string, number>): {
+  owedToYouMinor: number;
+  youOweMinor: number;
+  netMinor: number;
+  people: number;
+} {
+  let owedToYouMinor = 0;
+  let youOweMinor = 0;
+  let people = 0;
+  for (const v of balances.values()) {
+    if (v > 0) owedToYouMinor += v;
+    else if (v < 0) youOweMinor -= v;
+    if (v !== 0) people += 1;
+  }
+  return { owedToYouMinor, youOweMinor, netMinor: owedToYouMinor - youOweMinor, people };
 }
 
 // Amount still owed to you on one split: its receivable minus repayments made.
@@ -117,14 +160,12 @@ export function netWorthSeries(
   };
 
   // Only income, expenses and repayments change net worth. Transfers move money between your own accounts.
-  for (const t of transactions) {
-    if (t.type === 'income') addDelta(t.occurredOn, t.amountMinor);
-    else if (t.type === 'expense' && !t.paidByFriendId) addDelta(t.occurredOn, -t.amountMinor);
-  }
-  for (const r of repayments) addDelta(r.occurredOn, r.amountMinor);
-  for (const p of friendPayments) addDelta(p.occurredOn, -p.amountMinor);
+  const counted = countedIds(accounts);
+  for (const t of transactions) addDelta(t.occurredOn, netWorthEffect(t, counted));
+  for (const r of repayments) if (counted.has(r.accountId)) addDelta(r.occurredOn, r.amountMinor);
+  for (const p of friendPayments) if (counted.has(p.accountId)) addDelta(p.occurredOn, friendPaymentEffect(p));
 
-  const openingTotal = accounts.reduce((sum, a) => sum + a.openingMinor, 0);
+  const openingTotal = accounts.reduce((sum, a) => sum + (a.excludeFromTotal ? 0 : a.openingMinor), 0);
   let running = openingTotal;
   for (const [date, delta] of deltaByDate) {
     if (date < fromDate) running += delta;
@@ -159,13 +200,13 @@ export function netWorthAt(
   friendPayments: FriendPayment[],
   atKey: string,
 ): number {
-  let total = accounts.reduce((sum, a) => sum + a.openingMinor, 0);
+  const counted = countedIds(accounts);
+  let total = accounts.reduce((sum, a) => sum + (a.excludeFromTotal ? 0 : a.openingMinor), 0);
   for (const t of transactions) {
     if (`${t.occurredOn}T${t.occurredTime}` > atKey) continue;
-    if (t.type === 'income') total += t.amountMinor;
-    else if (t.type === 'expense' && !t.paidByFriendId) total -= t.amountMinor;
+    total += netWorthEffect(t, counted);
   }
-  for (const r of repayments) if (`${r.occurredOn}T00:00` <= atKey) total += r.amountMinor;
-  for (const p of friendPayments) if (`${p.occurredOn}T00:00` <= atKey) total -= p.amountMinor;
+  for (const r of repayments) if (counted.has(r.accountId) && `${r.occurredOn}T00:00` <= atKey) total += r.amountMinor;
+  for (const p of friendPayments) if (counted.has(p.accountId) && `${p.occurredOn}T00:00` <= atKey) total += friendPaymentEffect(p);
   return total;
 }

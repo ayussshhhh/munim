@@ -1,8 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useConfirm } from '../components/ConfirmDialog';
-import { Amount, Button, Caption, EmptyState, Field, IconButton, ListRow, Overlay, Score, SectionLabel } from '../components/ui';
-import { deleteRepayment, updateFriendContact } from '../data/repository';
+import { Amount, Button, Caption, Chip, EmptyState, Field, IconButton, ListRow, Overlay, Score, SectionLabel, Segmented } from '../components/ui';
+import { Popup } from '../components/Popup';
+import { activeAccounts } from '../components/Pickers';
+import { createFriendPayment, deleteRepayment, updateFriendContact } from '../data/repository';
+import { parseAmount, toMinor, CURRENCY_INFO } from '../domain/money';
+import { toIsoDate } from '../domain/ledger';
 import { MessageComposer, type MessageKind } from './MessageComposer';
 import { friendBalances, outstandingForSplit } from '../domain/ledger';
 import { longDate } from '../domain/dates';
@@ -28,6 +32,7 @@ export function PersonDetailScreen({
   const [phone, setPhone] = useState(friend?.phone ?? '');
   const [upi, setUpi] = useState(friend?.upiId ?? '');
   const [compose, setCompose] = useState<MessageKind | null>(null);
+  const [lendOpen, setLendOpen] = useState(false);
   const balances = useMemo(
     () => friendBalances(snap.friends, snap.splits, snap.repayments, snap.transactions, snap.friendPayments),
     [snap],
@@ -97,6 +102,7 @@ export function PersonDetailScreen({
               <Button label="Request money" wide icon="arrow-down-left" onPress={() => setCompose('request')} />
             ) : null}
             {bal < 0 ? <Button label="Pay back" wide icon="arrow-up-right" onPress={() => onPayBack(friend.id)} /> : null}
+            <Button label="Lend or borrow" variant="secondary" wide icon="repeat" onPress={() => setLendOpen(true)} />
           </View>
         </View>
 
@@ -179,19 +185,20 @@ export function PersonDetailScreen({
 
         {paidPayments.length > 0 ? (
           <View style={{ marginTop: space.s4 }}>
-            <SectionLabel>You paid back</SectionLabel>
+            <SectionLabel>Loans and payments</SectionLabel>
             {paidPayments.map((p, i) => (
               <ListRow
                 key={p.id}
                 first={i === 0}
-                title={p.note || 'Paid back'}
-                caption={longDate(p.occurredOn)}
+                title={p.note || (p.direction === 'lent' ? 'Lent' : p.direction === 'borrowed' ? 'Borrowed' : 'Paid back')}
+                caption={`${longDate(p.occurredOn)} · ${p.direction === 'lent' ? 'You lent' : p.direction === 'borrowed' ? 'You borrowed' : 'You paid back'}`}
                 end={<Amount minor={p.amountMinor} currency={settings.currency} />}
               />
             ))}
           </View>
         ) : null}
       </ScrollView>
+      {lendOpen ? <LendPopup friendId={friend.id} friendName={friend.name} onClose={() => setLendOpen(false)} /> : null}
       {compose ? (
         <MessageComposer
           kind={compose}
@@ -205,5 +212,73 @@ export function PersonDetailScreen({
         />
       ) : null}
     </Overlay>
+  );
+}
+
+// Lend money to a friend, or record money you borrowed from them or that they paid back. It moves one of your
+// accounts and the friend's balance in opposite directions, and is never counted as spending.
+function LendPopup({ friendId, friendName, onClose }: { friendId: string; friendName: string; onClose: () => void }) {
+  const { snap, settings, refresh } = useStore();
+  const currency = settings.currency;
+  const [dir, setDir] = useState<'lent' | 'borrowed'>('lent');
+  const [amount, setAmount] = useState('');
+  const [accountId, setAccountId] = useState<string | undefined>(
+    (activeAccounts(snap.accounts).find((a) => a.isPrimary) ?? activeAccounts(snap.accounts)[0])?.id,
+  );
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setError(null);
+    const value = parseAmount(amount);
+    if (value === null || value <= 0) return setError('Enter an amount above zero.');
+    if (!accountId) return setError('Add an account first.');
+    setBusy(true);
+    try {
+      await createFriendPayment({
+        friendId,
+        accountId,
+        amountMinor: toMinor(value, currency),
+        occurredOn: toIsoDate(new Date()),
+        note: note.trim() || (dir === 'lent' ? `Lent to ${friendName}` : `Borrowed from ${friendName}`),
+        direction: dir,
+      });
+      await refresh();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Popup title="Lend or borrow" onClose={onClose} footer={<Button label={busy ? 'Saving…' : 'Save'} wide disabled={busy} onPress={save} />}>
+      <View style={{ gap: space.s2 }}>
+        <Segmented<'lent' | 'borrowed'>
+          value={dir}
+          onChange={setDir}
+          options={[
+            { value: 'lent', label: 'I lent' },
+            { value: 'borrowed', label: 'I borrowed' },
+          ]}
+        />
+        <Caption>
+          {dir === 'lent'
+            ? `Money leaves your account and ${friendName} owes you more.`
+            : `Money enters your account and you owe ${friendName} more. Use this when they pay back a loan too.`}
+        </Caption>
+        <Field label={`Amount (${CURRENCY_INFO[currency].symbol})`} keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+        <Caption>Account</Caption>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s1 }}>
+          {activeAccounts(snap.accounts).map((a) => (
+            <Chip key={a.id} label={a.name} selected={accountId === a.id} onPress={() => setAccountId(a.id)} />
+          ))}
+        </View>
+        <Field label="Note (optional)" value={note} onChangeText={setNote} />
+        {error ? <Caption tone="neg">{error}</Caption> : null}
+      </View>
+    </Popup>
   );
 }

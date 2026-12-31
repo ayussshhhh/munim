@@ -16,6 +16,7 @@ import { PressFeedback } from './Press';
 import { ToastView } from './Toast';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Feather } from '@expo/vector-icons';
+import { Icon, type AppIconName } from './Icon';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
@@ -28,9 +29,9 @@ import { moneyParts } from '../domain/money';
 import type { CurrencyCode } from '../domain/types';
 import { useColors } from '../theme/useColors';
 import { mono, radius, space, touch, type } from '../theme/tokens';
-import { EXIT_TIMING } from '../theme/motion';
+import { EXIT_TIMING, PAGE_TIMING } from '../theme/motion';
 
-export type IconName = keyof typeof Feather.glyphMap;
+export type IconName = AppIconName | keyof typeof Feather.glyphMap;
 
 // ---------- Money ----------
 
@@ -41,7 +42,7 @@ const AMOUNT_SIZE = {
   display: type.display,
 } as const;
 
-// Symbol and decimals render at 60% size; decimals are dimmed (design tokens: .amt).
+// Symbol and decimals render one type step down; decimals are dimmed (design tokens: .amt).
 export function Amount({
   minor,
   currency,
@@ -62,7 +63,7 @@ export function Amount({
   const sign = p.negative ? '−' : signed && minor > 0 ? '+' : '';
   const base = AMOUNT_SIZE[size];
   const color = tone === 'pos' ? c.accent : tone === 'neg' ? c.negative : c.text;
-  const small = { fontSize: (base.fontSize ?? 16) * 0.6, color: c.text2 };
+  const small = { fontSize: (base.fontSize ?? 16) >= 40 ? type.title.fontSize : (base.fontSize ?? 16) >= 24 ? type.row.fontSize : type.caption.fontSize, color: c.text2 };
   return (
     <Text numberOfLines={numberOfLines} style={[{ fontFamily: mono, fontVariant: ['tabular-nums'], color, fontWeight: '500' }, base]}>
       {sign}
@@ -98,14 +99,14 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'tinted';
   disabled?: boolean;
   wide?: boolean;
   icon?: IconName;
 }) {
   const c = useColors();
   const isPrimary = variant === 'primary';
-  const bg = isPrimary ? (disabled ? c.chip : c.accent) : 'transparent';
+  const bg = isPrimary ? (disabled ? c.chip : c.accent) : variant === 'tinted' ? (disabled ? c.chip : c.accentTint) : 'transparent';
   const fg = isPrimary ? (disabled ? c.text3 : c.accentOn) : disabled ? c.text3 : c.text;
   return (
     <PressFeedback
@@ -123,7 +124,7 @@ export function Button({
         },
       ]}
     >
-      {icon ? <Feather name={icon} size={18} color={fg} /> : null}
+      {icon ? <Icon name={icon} size={18} color={fg} /> : null}
       <Text style={[type.label, { color: fg, fontWeight: '600' }]}>{label}</Text>
     </PressFeedback>
   );
@@ -136,7 +137,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      hitSlop={{ top: 6, bottom: 6 }}
+      hitSlop={{ top: space.s1, bottom: space.s1 }}
       style={[
         styles.chip,
         {
@@ -196,17 +197,29 @@ export function Field(props: TextInputProps & { label?: string }) {
   );
 }
 
-export function IconButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
+export function IconButton({
+  icon,
+  onPress,
+  label,
+  disabled,
+}: {
+  icon: IconName;
+  onPress: () => void;
+  label: string;
+  disabled?: boolean;
+}) {
   const c = useColors();
   return (
     <PressFeedback
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
       hitSlop={12}
       style={styles.iconBtn}
     >
-      <Feather name={icon} size={22} color={c.text} />
+      <Icon name={icon} size={22} color={disabled ? c.text3 : c.text} />
     </PressFeedback>
   );
 }
@@ -261,6 +274,9 @@ export function ListRow({
   onPress,
   leading,
   first,
+  captionTone,
+  onLongPress,
+  selected,
 }: {
   title: string;
   caption?: string;
@@ -268,6 +284,9 @@ export function ListRow({
   onPress?: () => void;
   leading?: ReactNode;
   first?: boolean;
+  captionTone?: 'warning';
+  onLongPress?: () => void;
+  selected?: boolean;
 }) {
   const c = useColors();
   const body = (
@@ -278,18 +297,27 @@ export function ListRow({
           {title}
         </Text>
         {caption ? (
-          <Text style={[type.caption, { color: c.text2 }]} numberOfLines={1}>
+          <Text style={[type.caption, { color: captionTone === 'warning' ? c.warning : c.text2 }]} numberOfLines={1}>
             {caption}
           </Text>
         ) : null}
       </View>
-      {end}
+      {selected ? <Icon name="check" size={18} color={c.accent} /> : end}
     </>
   );
   const borderTop = first ? {} : { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: c.divider };
-  if (!onPress) return <View style={[styles.row, borderTop]}>{body}</View>;
+  const rowStyle = selected ? [styles.row, borderTop, { backgroundColor: c.accentTint }] : [styles.row, borderTop];
+  if (!onPress && !onLongPress) return <View style={rowStyle}>{body}</View>;
   return (
-    <PressFeedback accessibilityRole="button" onPress={onPress} style={[styles.row, borderTop]}>
+    <PressFeedback
+      accessibilityRole="button"
+      accessibilityState={selected !== undefined ? { selected } : undefined}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      unstable_pressDelay={100}
+      style={rowStyle}
+    >
       {body}
     </PressFeedback>
   );
@@ -299,7 +327,7 @@ export function IconBox({ icon }: { icon: IconName }) {
   const c = useColors();
   return (
     <View style={[styles.iconBox, { backgroundColor: c.chip }]}>
-      <Feather name={icon} size={18} color={c.text} />
+      <Icon name={icon} size={18} color={c.text} />
     </View>
   );
 }
@@ -391,7 +419,7 @@ function DropdownSheet<T extends string | number>({
       <Animated.View
         style={[
           styles.sheet,
-          { backgroundColor: c.surfaceRaised, bottom: -SHEET_OVERHANG, paddingBottom: space.s5 + insets.bottom + SHEET_OVERHANG },
+          { backgroundColor: c.surfaceRaised, borderTopWidth: 1, borderTopColor: c.rimTop, bottom: -SHEET_OVERHANG, paddingBottom: space.s5 + insets.bottom + SHEET_OVERHANG },
           sheetStyle,
         ]}
       >
@@ -423,27 +451,30 @@ function DropdownSheet<T extends string | number>({
 // Spring used for every entrance, clamped so nothing passes its rest position.
 export const SPRING = { damping: 15, stiffness: 170, mass: 0.9, overshootClamping: true };
 
-// Drives an entering and leaving page. The page springs in from the right and fades; leaving reverses it,
-// and onClose runs only once the exit has finished, so the Modal never disappears mid-motion.
+// Drives an entering and leaving page: it slides in from the right edge (transform only), and leaving reverses it.
+// onClose runs only once the exit has finished, so the Modal never disappears mid-motion.
 export function useSpringPage(onClose: () => void, instant = false) {
   const { width } = useWindowDimensions();
   const p = useSharedValue(0);
+  const inner = useSharedValue(1);
   useEffect(() => {
-    p.value = withSpring(1, SPRING);
+    p.value = withTiming(1, PAGE_TIMING);
   }, [p]);
   // Animates out, then calls onClose. With instant set (sub-page back, where the page stays mounted),
-  // it calls onClose straight away, so no invisible page is left behind.
+  // onClose runs straight away and the inner content slides back in from the left instead.
   const close = () => {
-    if (instant) return onClose();
+    if (instant) {
+      inner.value = 0;
+      inner.value = withTiming(1, PAGE_TIMING);
+      return onClose();
+    }
     p.value = withTiming(0, EXIT_TIMING, (finished) => {
       if (finished) runOnJS(onClose)();
     });
   };
-  // Transform only, no opacity: the page is opaque, and a fade would show the screen behind it.
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: (1 - p.value) * width * 0.12 }, { scale: 0.96 + 0.04 * p.value }],
-  }));
-  return { style, close };
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - p.value) * width }] }));
+  const innerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (inner.value - 1) * width * 0.3 }] }));
+  return { style, innerStyle, close };
 }
 
 // Full-screen page with a back button, used for detail and form screens.
@@ -454,6 +485,8 @@ export function Overlay({
   footer,
   instantBack = false,
   confirmDiscard = false,
+  discardTitle = 'Discard changes?',
+  discardBody = 'What you entered will not be saved.',
   headerRight,
 }: {
   title: string;
@@ -462,11 +495,13 @@ export function Overlay({
   footer?: ReactNode;
   instantBack?: boolean; // true when going back within the same page, so there is no exit animation
   confirmDiscard?: boolean; // ask before leaving, for forms with unsaved input
+  discardTitle?: string;
+  discardBody?: string;
   headerRight?: ReactNode; // an action shown at the top right of the page
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { style, close } = useSpringPage(onClose, instantBack);
+  const { style, innerStyle, close } = useSpringPage(onClose, instantBack);
   const [confirming, setConfirming] = useState(false);
   const back = () => {
     if (!confirmDiscard) return close();
@@ -474,8 +509,6 @@ export function Overlay({
   };
   return (
     <Modal transparent animationType="none" onRequestClose={back} statusBarTranslucent navigationBarTranslucent>
-      {/* A solid canvas behind the sliding page, so the screen underneath never shows through the gap. */}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: c.canvas }]}>
       <Animated.View style={[{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }, style]}>
         <View style={styles.overlayBar}>
           <IconButton icon="arrow-left" label="Back" onPress={back} />
@@ -484,17 +517,16 @@ export function Overlay({
           </Text>
           {headerRight}
         </View>
-        <View style={{ flex: 1 }}>{children}</View>
+        <Animated.View style={[{ flex: 1 }, innerStyle]}>{children}</Animated.View>
         {footer ? (
           <View style={[styles.footer, { paddingBottom: insets.bottom + space.s2 }]}>{footer}</View>
         ) : null}
       </Animated.View>
-      </View>
       <ToastView />
       <ConfirmDialog
         visible={confirming}
-        title="Discard this payment?"
-        body="What you entered will not be saved."
+        title={discardTitle}
+        body={discardBody}
         cancelLabel="Keep editing"
         confirmLabel="Discard"
         destructive
@@ -510,11 +542,7 @@ export function Overlay({
 
 const styles = StyleSheet.create({
   sectionLabel: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '500',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
+    ...type.section,
     paddingHorizontal: space.screen,
     marginBottom: space.s1,
   },
@@ -528,7 +556,7 @@ const styles = StyleSheet.create({
     gap: space.s1,
   },
   chip: {
-    height: 36,
+    height: space.s5,
     paddingHorizontal: space.s2,
     borderRadius: radius.pill,
     alignItems: 'center',
@@ -601,7 +629,7 @@ const styles = StyleSheet.create({
   },
   dropdown: {
     minHeight: touch,
-    paddingVertical: space.half,
+    paddingVertical: space.s1,
     paddingHorizontal: space.s2,
     borderRadius: radius.lg,
     borderWidth: 1,

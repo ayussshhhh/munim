@@ -44,7 +44,7 @@ export function Popup({
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrim]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
         </Animated.View>
-        <Animated.View style={[styles.card, { backgroundColor: c.surfaceRaised }, card]}>
+        <Animated.View style={[styles.card, { backgroundColor: c.surfaceRaised, borderWidth: 1, borderColor: c.rimTop }, card]}>
           <View style={styles.head}>
             <Text style={[type.title, { color: c.text, flex: 1 }]} numberOfLines={1}>
               {title}

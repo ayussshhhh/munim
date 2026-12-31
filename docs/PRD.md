@@ -88,15 +88,15 @@ Core USP:
   - **Unequally:** the user enters each participant's exact amount. The amounts must add up to the total.
   - **Shares / ratio:** each participant has a number of shares. Each one's amount is total × shares ÷ sum of shares.
   - **Percent:** each participant has a percentage, which must add up to 100.
-- **One friend per paid expense** (current rule). The expense is recorded once and the receivable is tracked against that friend.
+- **One friend or several per paid expense.** The expense is recorded once, and each friend's share is a separate receivable tracked against that friend.
 - **Accounting invariant:** a paid **₹100** expense with a **₹50** personal share records:
   - a **₹50 personal expense**, and
   - a **₹50 receivable** owed by the friend.
 - **Repayments and advances** are wallet movements, never personal income and never personal spending.
 - **Lifecycle rules:**
-  - A repayment uses the original wallet and currency, and can be partial or undone.
+  - A repayment goes into the account you pick, in the expense's currency. A friend may pay into a different account than the one the expense was paid from, and the expense still counts as yours. A repayment can be partial or undone.
   - Deleting a split expense deletes its related advances and repayments.
-  - Undo repayments before removing a split, changing the friend or wallet, or moving the expense date past a repayment.
+  - Undo repayments before removing a split, removing a split, removing a friend who has repaid, or moving the expense date past a repayment.
   - Editing a split keeps repayment dates and balances. Changing the currency after a repayment is blocked.
 - **Balances:** per friend and total, showing what each friend owes you and what you owe them.
 - **Settle-up:** record a repayment by cash or by a bank transfer or UPI payment reference (the payment itself happens outside Munim).

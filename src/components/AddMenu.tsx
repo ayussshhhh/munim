@@ -62,10 +62,12 @@ export function AddMenu({
   onClose,
   onSpeak,
   onAddTransaction,
+  onSplitBill,
 }: {
   onClose: () => void;
   onSpeak: () => void;
   onAddTransaction: () => void;
+  onSplitBill: () => void;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -92,7 +94,7 @@ export function AddMenu({
     {
       icon: 'mic',
       title: 'Speak an entry',
-      caption: 'Voice entry is coming soon',
+      caption: 'Type or dictate an entry',
       onPress: () => close(onSpeak),
     },
     {
@@ -100,6 +102,12 @@ export function AddMenu({
       title: 'Add transaction',
       caption: 'Income or expense, with a friend split if you like',
       onPress: () => close(onAddTransaction),
+    },
+    {
+      icon: 'users',
+      title: 'Split a bill',
+      caption: 'Share an expense with several friends',
+      onPress: () => close(onSplitBill),
     },
   ];
 
@@ -113,7 +121,7 @@ export function AddMenu({
           style={[
             styles.sheet,
             // The sheet is pushed 400px below the screen edge, so its padding includes that same 400px.
-            { backgroundColor: c.surfaceRaised, paddingBottom: insets.bottom + space.s3 + SHEET_OVERHANG },
+            { backgroundColor: c.surfaceRaised, borderTopWidth: 1, borderTopColor: c.rimTop, paddingBottom: insets.bottom + space.s3 + SHEET_OVERHANG },
             sheet,
           ]}
         >

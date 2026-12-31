@@ -12,11 +12,11 @@ A calm, local-first personal finance application built with React Native and Exp
   <img src="https://img.shields.io/badge/Platform-Android%20(iOS%20%26%20Web%20planned)-163C36?style=for-the-badge" alt="Platform Android" />
   <img src="https://img.shields.io/badge/Stack-React%20Native%20%26%20Expo-5B3FD9?style=for-the-badge" alt="React Native and Expo" />
   <img src="https://img.shields.io/badge/Privacy-Offline%20First-202020?style=for-the-badge" alt="Offline First" />
-  <img src="https://img.shields.io/badge/Version-v0.1.1-343434?style=for-the-badge" alt="Version 0.1.1" />
+  <img src="https://img.shields.io/badge/Version-v0.2.0-343434?style=for-the-badge" alt="Version 0.2.0" />
 </p>
 
 <p>
-  <a href="https://github.com/ayussshhhh/munim/releases/latest"><strong>Download Android App (v0.1.1)</strong></a>
+  <a href="https://github.com/ayussshhhh/munim/releases/latest"><strong>Download Android App (v0.2.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/PRD.md"><strong>Product Spec</strong></a>
   &nbsp;·&nbsp;
@@ -46,32 +46,32 @@ Your financial life is usually scattered across half a dozen disconnected apps:
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>💳 Expenses, Cards &amp; Payment Apps</h3>
-      <p>Track everyday spending, credit card usage, and payouts across payment apps in seconds—with clear totals and zero clutter.</p>
+      <h3>💳 Expenses, Cards &amp; Multi-Currency</h3>
+      <p>Track everyday spending, credit card usage, and payouts across payment apps and currencies with FX support—in seconds, with zero clutter.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>📈 All Kinds of Investments</h3>
-      <p>Keep your investments alongside daily cashflow and budgets so your full financial picture lives in one place.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🛡️ Insurance &amp; Subscriptions</h3>
-      <p>Stay ahead of insurance policies, upcoming renewals, and recurring subscriptions before they surprise your monthly balance.</p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>🤝 Built-In Friend &amp; Family Splits</h3>
-      <p>Split any paid expense cleanly right where you log it. Your personal share counts as spending; receivables stay separate.</p>
+      <h3>📈 Investments &amp; Grow Holdings</h3>
+      <p>Track holdings and all kinds of investments alongside daily cashflow and budgets so your full financial picture lives in one place.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>⚡ Automated &amp; Protected</h3>
-      <p>Designed around automated tracking options while remaining 100% local-first—cloud sync and sign-in stay off by default.</p>
+      <h3>🛡️ Budgets, Upcoming Bills &amp; Plan</h3>
+      <p>Set category budgets and stay ahead of insurance renewals, subscriptions, and upcoming bills on a dedicated plan calendar.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>✨ First-Principles Visual Hierarchy</h3>
-      <p>A modern, dark-first interface engineered for instant scannability—crisp typography, calm surfaces, and zero visual noise.</p>
+      <h3>🤝 Friend, Family &amp; Group Splits</h3>
+      <p>Split any paid expense cleanly with individuals or groups. Your personal share counts as spending; receivables stay separate.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ AI Assistant, Voice &amp; CSV Import</h3>
+      <p>Ask topic-aware questions with Munim AI, parse expenses by voice, import bank CSVs, and keep full local backups—all off-cloud by default.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔒 App Lock &amp; First-Principles UI</h3>
+      <p>Protected by on-device app lock, paired with a modern dark-first interface engineered for instant scannability and zero noise.</p>
     </td>
   </tr>
 </table>
